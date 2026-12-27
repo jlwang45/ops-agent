@@ -1,0 +1,671 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="X-UA-Compatible" content="IE=edge">
+<title>OpsAgent · 运维 AI 代理（兼容模式）</title>
+<style>
+  html,body{height:100%;margin:0;padding:0;overflow:hidden}
+  body{font-family:"Segoe UI","Microsoft YaHei",sans-serif;font-size:13px;
+       color:#33322e;background:#f6f5f2}
+  *{box-sizing:border-box}
+  button{font-family:inherit;font-size:13px;padding:6px 12px;border:1px solid #e4e1d9;
+         background:#fff;color:#33322e;border-radius:6px;cursor:pointer}
+  button:hover{border-color:#2f6b3a;color:#2f6b3a}
+  button.primary{background:#2f6b3a;border-color:#2f6b3a;color:#fff}
+  button:disabled{opacity:.45;cursor:default}
+  input[type=text],input[type=password]{border:1px solid #e4e1d9;border-radius:6px;
+         padding:7px 9px;font-family:inherit;font-size:13px;width:100%}
+
+  /* 左侧任务栏（绝对定位，IE11 下比 flex 稳） */
+  #side{position:absolute;left:0;top:0;bottom:0;width:238px;background:#fff;
+        border-right:1px solid #e4e1d9}
+  #brand{padding:12px 14px;border-bottom:1px solid #e4e1d9;height:58px}
+  #brand .logo{float:left;width:28px;height:28px;line-height:28px;text-align:center;
+        background:#2f6b3a;color:#fff;border-radius:7px;font-weight:bold;font-size:12px}
+  #brand h1{font-size:14px;margin:0 0 2px 38px;font-weight:600}
+  #brand .sub{font-size:11px;color:#8a877e;margin-left:38px}
+  #newTask{margin:9px 10px;width:218px}
+  #taskList{position:absolute;left:0;right:0;top:104px;bottom:52px;overflow-y:auto;padding:0 8px}
+  .task{position:relative;padding:8px 26px 8px 10px;border:1px solid transparent;
+        border-radius:8px;cursor:pointer;margin-bottom:3px}
+  .task:hover{background:#f6f5f2}
+  .task.active{background:#eaf3de;border-color:#d5e3c4}
+  .task .t{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .task .m{font-size:11px;color:#8a877e;margin-top:2px}
+  .task .del{position:absolute;right:4px;top:50%;margin-top:-10px;width:20px;height:20px;
+        line-height:18px;padding:0;border:0;background:transparent;color:#8a877e;display:none}
+  .task:hover .del{display:block}
+  #sideFoot{position:absolute;left:0;right:0;bottom:0;height:52px;padding:8px 12px;
+        border-top:1px solid #e4e1d9;font-size:11px;color:#8a877e;line-height:1.5}
+
+  /* 右侧主区 */
+  #main{position:absolute;left:238px;right:0;top:0;bottom:0}
+  #top{position:absolute;left:0;right:0;top:0;height:50px;background:#fff;
+       border-bottom:1px solid #e4e1d9;padding:9px 14px}
+  #top .title{float:left;font-size:15px;font-weight:600;line-height:30px;max-width:360px;
+       white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #top .btns{float:right}
+  #top .btns button{margin-left:6px}
+  #chat{position:absolute;left:0;right:0;top:50px;bottom:110px;overflow-y:auto;padding:18px 6%}
+  #compose{position:absolute;left:0;right:0;bottom:0;height:110px;background:#fff;
+       border-top:1px solid #e4e1d9;padding:10px 6%}
+  #input{width:100%;height:52px;border:1px solid #e4e1d9;border-radius:8px;padding:8px;
+       font-family:inherit;font-size:13px;resize:none}
+  #composeBar{margin-top:8px}
+  #composeBar .hint{float:left;color:#8a877e;font-size:11px;line-height:30px}
+  #composeBar .send{float:right}
+  #composeBar .send button{margin-left:6px}
+
+  /* 消息 */
+  .msg{margin-bottom:14px}
+  .msg .who{font-size:11px;color:#8a877e;margin-bottom:3px}
+  .msg .bubble{padding:10px 13px;border-radius:9px;line-height:1.75;white-space:pre-wrap;
+       word-break:break-word;background:#fff;border:1px solid #e4e1d9}
+  .msg.user .bubble{background:#eaf3de;border-color:#d5e3c4}
+  .msg .bubble img{max-width:320px;max-height:240px;display:block;margin:6px 0;cursor:pointer}
+  .empty{text-align:center;color:#8a877e;padding-top:70px;line-height:2}
+  .err{background:#fcebeb;border:1px solid #f0cfcf;color:#a32d2d;padding:8px 11px;
+       border-radius:8px;margin-bottom:10px}
+  .thinking{color:#8a877e;font-size:12px;padding:6px 0}
+
+  /* 工具步骤 */
+  .step{border:1px solid #e4e1d9;background:#fff;border-radius:8px;margin-bottom:8px;
+        padding:7px 10px;font-size:12px}
+  .step .hd{cursor:pointer;color:#33322e}
+  .step .hd b{margin-left:6px}
+  .step .tag{display:inline-block;font-size:10px;color:#2f6b3a;background:#eaf3de;
+        border-radius:4px;padding:1px 5px}
+  .step .tag.blocked{color:#a32d2d;background:#fcebeb}
+  .step pre{display:none;white-space:pre-wrap;word-break:break-word;background:#f0efe9;
+        padding:8px;border-radius:6px;margin:6px 0 0;font-family:Consolas,monospace;
+        font-size:11.5px;max-height:320px;overflow:auto}
+  .step.open pre{display:block}
+  .skill{border-left:3px solid #2f6b3a;background:#fff;padding:7px 10px;margin-bottom:8px;
+        border-radius:6px;font-size:12px}
+  .skill .badge{font-size:10px;color:#2f6b3a;background:#eaf3de;padding:1px 5px;border-radius:4px}
+  .skill .nm{font-weight:600;margin-top:3px}
+  .skill .why{color:#8a877e;font-size:11px;margin-top:2px}
+  .chip{background:#fff;border:1px solid #e4e1d9;border-radius:8px;padding:7px 10px;
+        margin-bottom:8px;font-size:12px}
+  .chip .brf{display:block;color:#8a877e;font-size:11px;margin-top:3px}
+
+  /* 确认卡片 */
+  .confirm{border:1px solid #d9c9a8;background:#faeeda;border-radius:9px;padding:10px 12px;
+        margin-bottom:10px;font-size:12.5px}
+  .confirm .ct{font-weight:600;margin-bottom:5px}
+  .confirm .st{float:right;font-size:11px;font-weight:normal}
+  .confirm .st.ok{color:#2f6b3a}.confirm .st.no{color:#a32d2d}
+  .confirm pre{background:#fff;border:1px solid #e8ddc4;border-radius:6px;padding:7px;
+        white-space:pre-wrap;word-break:break-word;font-family:Consolas,monospace;
+        font-size:11.5px;margin:6px 0}
+  .confirm .btns{margin-top:6px}
+  .confirm .btns button{margin-right:8px}
+  .confirm .okbtn{background:#2f6b3a;border-color:#2f6b3a;color:#fff}
+  .confirm .hint{color:#854f0b;font-size:11px;margin-top:6px}
+  .confirm .cnum{color:#854f0b;font-weight:600;font-size:11.5px;margin-top:3px}
+  .confirm .cp{color:#7a766a;font-size:11px;margin-top:5px}
+
+  /* 弹窗 */
+  .mask{position:fixed;left:0;top:0;right:0;bottom:0;background:rgba(40,38,32,.35);
+        display:none;z-index:100}
+  .mask.open{display:block}
+  .panel{position:absolute;left:50%;top:50%;width:560px;margin-left:-280px;margin-top:-220px;
+        background:#fff;border-radius:10px;padding:18px 20px;max-height:80%;overflow-y:auto}
+  .panel h3{margin:0 0 12px;font-size:15px}
+  .panel .row{margin-bottom:10px}
+  .panel .row label{display:block;font-size:12px;color:#8a877e;margin-bottom:4px}
+  .panel .ck{margin-bottom:8px;font-size:12.5px}
+  .panel .foot{text-align:right;margin-top:14px}
+  .panel .foot button{margin-left:8px}
+  .skitem{border-bottom:1px solid #e4e1d9;padding:8px 0;font-size:12.5px}
+  .skitem .nm{font-weight:600}
+  .skitem .meta{color:#8a877e;font-size:11px;margin-top:2px}
+  #compatTip{background:#faeeda;color:#854f0b;font-size:11.5px;padding:5px 10px;
+        border-radius:6px;margin-bottom:10px}
+</style>
+</head>
+<body>
+
+<div id="side">
+  <div id="brand">
+    <div class="logo">OA</div>
+    <h1>OpsAgent</h1>
+    <div class="sub">运维 AI 代理 · 兼容模式</div>
+  </div>
+  <button id="newTask">＋ 新建任务</button>
+  <div id="taskList"></div>
+  <div id="sideFoot">只读分析 · 修复须人工确认<br>兼容模式（ES5 / 无新特性依赖）</div>
+</div>
+
+<div id="main">
+  <div id="top">
+    <div class="title" id="taskTitle">未命名任务</div>
+    <div class="btns">
+      <button id="btnUpload">上传证据</button>
+      <button id="btnCollect">本机采集</button>
+      <button id="btnBrief">查看检测报告</button>
+      <button id="btnSkills">技能库</button>
+      <button id="btnSettings">设置</button>
+    </div>
+  </div>
+  <div id="chat"></div>
+  <div id="compose">
+    <textarea id="input" placeholder="描述问题，或直接给出本机文件路径（Enter 发送，Shift+Enter 换行）"></textarea>
+    <div id="composeBar">
+      <div class="hint" id="statusHint">就绪</div>
+      <div class="send">
+        <button class="primary" id="btnSend">发送</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<input type="file" id="fileInput" multiple style="display:none">
+
+<div class="mask" id="settings">
+  <div class="panel">
+    <h3>设置</h3>
+    <div class="row"><label>模型接口地址（endpoint）</label><input type="text" id="cfgEndpoint"></div>
+    <div class="row"><label>模型名称</label><input type="text" id="cfgModel"></div>
+    <div class="row"><label>API Key</label><input type="password" id="cfgKey"></div>
+    <div class="row"><label>DiagKit 目录（本机采集用）</label><input type="text" id="cfgDk"></div>
+    <div class="ck"><label><input type="checkbox" id="cfgVision"> 允许图片识别</label></div>
+    <div class="ck"><label><input type="checkbox" id="cfgWrite"> 允许写操作（需逐条确认）</label></div>
+    <div class="ck"><label><input type="checkbox" id="cfgMobile"> 启用手机扫码上传</label></div>
+    <div class="foot">
+      <button id="btnCloseSettings">取消</button>
+      <button class="primary" id="btnSave">保存</button>
+    </div>
+  </div>
+</div>
+
+<div class="mask" id="skills">
+  <div class="panel">
+    <h3>运维技能库</h3>
+    <div id="skList"></div>
+    <div class="foot"><button class="primary" id="btnCloseSkills">关闭</button></div>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   OpsAgent 兼容版界面（ES5）
+   目标环境：IE11 / MSHTML（WebView2 缺失时的兜底），也可在任意现代浏览器打开
+   约束：不用 CSS 变量、不用 flex、不用箭头函数/const/let/async/fetch/模板字符串
+   ============================================================ */
+var API_BASE = (location.protocol === 'http:' || location.protocol === 'https:')
+  ? '' : 'http://127.0.0.1:8765';
+
+var chatEl = document.getElementById('chat');
+var busy = false;
+var currentSid = null;
+var sessions = [];
+var NEED_ELEV = false;
+var MAX_UPLOAD = 128 * 1024 * 1024;
+
+function $(id){ return document.getElementById(id); }
+
+function esc(t){
+  if (t === null || t === undefined) t = '';
+  var d = document.createElement('div');
+  d.appendChild(document.createTextNode(String(t)));
+  return d.innerHTML;
+}
+
+function scrollBottom(){ chatEl.scrollTop = chatEl.scrollHeight; }
+
+function fmtSize(n){
+  n = n || 0;
+  if (n >= 1048576) return (n / 1048576).toFixed(1) + ' MB';
+  return Math.max(1, Math.round(n / 1024)) + ' KB';
+}
+function fmtTime(s){
+  s = s || '';
+  return s.replace('T', ' ').substring(5, 16);
+}
+function clearNode(n){ while (n.firstChild) n.removeChild(n.firstChild); }
+function el(tag, cls){
+  var d = document.createElement(tag);
+  if (cls) d.className = cls;
+  return d;
+}
+
+/* ---------------- HTTP（XHR 封装） ---------------- */
+function req(method, url, body, cb){
+  var x = new XMLHttpRequest();
+  try { x.open(method, API_BASE + url, true); } catch(e){ cb(0, null); return; }
+  if (body) x.setRequestHeader('Content-Type', 'application/json');
+  x.onreadystatechange = function(){
+    if (x.readyState !== 4) return;
+    var d = null;
+    try { d = JSON.parse(x.responseText); } catch(e){ d = null; }
+    cb(x.status, d);
+  };
+  try { x.send(body ? JSON.stringify(body) : null); }
+  catch(e){ cb(0, null); }
+}
+
+/* ---------------- 任务列表 ---------------- */
+function loadSessions(){
+  req('GET', '/api/sessions', null, function(st, d){
+    if (st === 200 && d && d.sessions) { sessions = d.sessions; renderTaskList(); }
+  });
+}
+function renderTaskList(){
+  var box = $('taskList');
+  clearNode(box);
+  for (var i = 0; i < sessions.length; i++){
+    (function(s){
+      var div = el('div', 'task' + (s.id === currentSid ? ' active' : ''));
+      var t = el('div', 't'); t.appendChild(document.createTextNode(s.title || '未命名任务'));
+      var m = el('div', 'm');
+      var bits = [fmtTime(s.updated)];
+      if (s.uploadCount) bits.push('附件 ' + s.uploadCount);
+      if (s.msgCount) bits.push('对话 ' + s.msgCount);
+      m.appendChild(document.createTextNode(bits.join(' · ')));
+      var del = el('button', 'del'); del.appendChild(document.createTextNode('×'));
+      del.title = '删除任务';
+      del.onclick = function(ev){
+        if (ev && ev.stopPropagation) ev.stopPropagation();
+        deleteSession(s.id, s.title);
+      };
+      div.onclick = function(){ selectSession(s.id); };
+      div.appendChild(t); div.appendChild(m); div.appendChild(del);
+      box.appendChild(div);
+    })(sessions[i]);
+  }
+}
+function selectSession(id){
+  if (busy) return;
+  currentSid = id;
+  renderTaskList();
+  req('GET', '/api/session?id=' + encodeURIComponent(id), null, function(st, s){
+    if (st !== 200 || !s) { addErr('任务加载失败'); return; }
+    $('taskTitle').textContent = s.title || '未命名任务';
+    clearNode(chatEl);
+    var log = s.log || [];
+    for (var i = 0; i < log.length; i++) renderLog(log[i]);
+    if (!log.length) renderEmpty();
+    scrollBottom();
+  });
+}
+function deleteSession(id, title){
+  if (!confirm('确定删除任务「' + title + '」？\n对话记录与已上传证据会一并删除。')) return;
+  req('POST', '/api/session/delete', {id: id}, function(st){
+    if (st !== 200) { alert('删除失败'); return; }
+    if (id === currentSid){
+      currentSid = null; clearNode(chatEl); renderEmpty();
+      $('taskTitle').textContent = '未命名任务';
+    }
+    loadSessions();
+  });
+}
+function newTask(){
+  if (busy) return;
+  currentSid = null;
+  $('taskTitle').textContent = '新任务';
+  clearNode(chatEl); renderEmpty(); renderTaskList();
+  $('input').focus();
+}
+function applyChatMeta(d){
+  if (d && d.id) currentSid = d.id;
+  if (d && d.title) $('taskTitle').textContent = d.title;
+  loadSessions();
+}
+
+/* ---------------- 渲染 ---------------- */
+function renderEmpty(){
+  var d = el('div', 'empty');
+  d.innerHTML = '<b>从一个任务开始</b><br>' +
+    '每台机器一个独立任务，分析互不串扰。<br>' +
+    '可以描述问题、点击「本机采集」，或直接给出本机文件路径。';
+  chatEl.appendChild(d);
+}
+function renderLog(item){
+  if (!item) return;
+  if (item.type === 'msg') addMsg(item.role, item.text, item.imgs);
+  else if (item.type === 'steps'){
+    var arr = item.items || [];
+    for (var i = 0; i < arr.length; i++) addStep(arr[i]);
+  }
+  else if (item.type === 'upload') addChip(item.name, item.size, item.kind_label, item.brief);
+  else if (item.type === 'confirm') addConfirmCard(item, item.status || 'pending');
+}
+function addMsg(role, text, imgs){
+  var div = el('div', 'msg ' + (role === 'user' ? 'user' : 'assistant'));
+  var who = el('div', 'who');
+  who.appendChild(document.createTextNode(role === 'user' ? '我' : 'OpsAgent'));
+  var bub = el('div', 'bubble');
+  bub.appendChild(document.createTextNode(text || ''));
+  if (imgs && imgs.length){
+    for (var i = 0; i < imgs.length; i++){
+      var img = document.createElement('img');
+      img.src = API_BASE + '/api/file?name=' + encodeURIComponent(imgs[i]);
+      img.onclick = function(){ window.open(this.src); };
+      bub.appendChild(img);
+    }
+  }
+  div.appendChild(who); div.appendChild(bub);
+  chatEl.appendChild(div); scrollBottom();
+}
+function addStep(st){
+  if (!st) return;
+  if (st.type === 'skill'){
+    var sk = el('div', 'skill');
+    sk.innerHTML = '<span class="badge">已激活技能</span>' +
+      '<div class="nm">' + esc(st.name || st.id) + '</div>' +
+      (st.why && st.why.length ? '<div class="why">' + esc(st.why.join('；')) + '</div>' : '');
+    chatEl.appendChild(sk); scrollBottom();
+    return;
+  }
+  var div = el('div', 'step');
+  var hd = el('div', 'hd');
+  var tag = el('span', 'tag' + (st.allowed === false ? ' blocked' : ''));
+  tag.appendChild(document.createTextNode(st.allowed === false ? '已拦截' : '只读'));
+  var nm = document.createElement('b');
+  nm.appendChild(document.createTextNode(st.name || ''));
+  hd.appendChild(tag); hd.appendChild(nm);
+  var pre = document.createElement('pre');
+  var cmd = st.args && st.args.command ? st.args.command : JSON.stringify(st.args || {});
+  pre.appendChild(document.createTextNode(cmd + '\n\n──── 输出 ────\n' + (st.result || '') +
+    (st.detail ? '\n\n──── 详情 ────\n' + st.detail : '')));
+  hd.onclick = function(){ div.className = div.className === 'step open' ? 'step' : 'step open'; };
+  div.appendChild(hd); div.appendChild(pre);
+  chatEl.appendChild(div); scrollBottom();
+}
+function addChip(name, size, kind, brief){
+  var div = el('div', 'chip');
+  div.innerHTML = '📎 <b>' + esc(name) + '</b> · ' + fmtSize(size) +
+    (kind ? ' · ' + esc(kind) : '') +
+    (brief ? '<span class="brf">' + esc(brief) + '</span>' : '');
+  chatEl.appendChild(div); scrollBottom();
+}
+function addErr(t){
+  var d = el('div', 'err');
+  d.appendChild(document.createTextNode(t));
+  chatEl.appendChild(d); scrollBottom();
+}
+
+/* ---------------- 写操作确认 ---------------- */
+function addConfirmCard(a, status){
+  status = status || 'pending';
+  var wsteps = (a.steps && a.steps.length) ? a.steps :
+               (a.command ? [{command: a.command, purpose: a.purpose}] : []);
+  var div = el('div', 'confirm');
+  var st = el('span', 'st' + (status === 'approved' ? ' ok' : (status === 'denied' ? ' no' : '')));
+  st.appendChild(document.createTextNode(
+    status === 'approved' ? '✓ 已批准' : (status === 'denied' ? '✗ 已拒绝' : '等待你选择')));
+  var ct = el('div', 'ct');
+  ct.appendChild(document.createTextNode('写操作确认'));
+  ct.appendChild(st);
+  div.appendChild(ct);
+  if (a.purpose && wsteps.length <= 1){
+    var p = el('div'); p.appendChild(document.createTextNode(a.purpose)); div.appendChild(p);
+  }
+  if (wsteps.length > 1){
+    var num = el('div', 'cnum');
+    num.appendChild(document.createTextNode('共 ' + wsteps.length + ' 步，批准后按顺序自动执行'));
+    div.appendChild(num);
+  }
+  for (var wi = 0; wi < wsteps.length; wi++){
+    if (wsteps.length > 1 && wsteps[wi].purpose){
+      var cp = el('div', 'cp');
+      cp.appendChild(document.createTextNode('第' + (wi + 1) + '步 · ' + wsteps[wi].purpose));
+      div.appendChild(cp);
+    }
+    var pre = document.createElement('pre');
+    pre.appendChild(document.createTextNode(wsteps[wi].command || ''));
+    div.appendChild(pre);
+  }
+  if (status === 'pending'){
+    var btns = el('div', 'btns');
+    var ok = el('button', 'okbtn'); ok.appendChild(document.createTextNode('批准执行'));
+    var no = el('button'); no.appendChild(document.createTextNode('拒绝'));
+    ok.onclick = function(){ submitConfirm(a.id, true, div); };
+    no.onclick = function(){ submitConfirm(a.id, false, div); };
+    btns.appendChild(ok); btns.appendChild(no);
+    div.appendChild(btns);
+    var hint = el('div', 'hint');
+    hint.appendChild(document.createTextNode(
+      '直接点按钮即可，无需在输入框回复。' +
+      (NEED_ELEV ? ' 本工具未以管理员运行：若命令需要管理员权限，批准后会弹出 UAC，请选择「是」。' : '')));
+    div.appendChild(hint);
+  }
+  chatEl.appendChild(div); scrollBottom();
+}
+function submitConfirm(aid, approve, card){
+  var btns = card.getElementsByTagName('button');
+  while (btns.length) btns[0].parentNode.removeChild(btns[0]);
+  var st = card.getElementsByClassName('st')[0];
+  if (st){
+    st.className = 'st ' + (approve ? 'ok' : 'no');
+    st.textContent = approve ? '✓ 已批准' : '✗ 已拒绝';
+  }
+  var th = el('div', 'thinking');
+  th.appendChild(document.createTextNode(approve ? '正在执行并继续分析…' : 'OpsAgent 正在调整方案…'));
+  chatEl.appendChild(th); scrollBottom();
+  req('POST', '/api/confirm', {id: currentSid, action_id: aid, approve: approve}, function(code, d){
+    if (th.parentNode) th.parentNode.removeChild(th);
+    if (code !== 200){
+      addErr((d && d.error) ? d.error : ('请求失败 HTTP ' + code));
+      return;
+    }
+    var steps = (d && d.steps) || [];
+    for (var i = 0; i < steps.length; i++) addStep(steps[i]);
+    if (d && d.confirm) addConfirmCard(d.confirm, 'pending');
+    addMsg('assistant', (d && d.reply) ? d.reply : '(无回复)');
+  });
+}
+
+/* ---------------- 对话 ---------------- */
+function setBusyUI(b){
+  busy = b;
+  $('btnSend').disabled = false;   // 忙时按钮不灰：变成「停止」可点
+  $('btnSend').innerHTML = b ? '停止' : '发送';
+  $('statusHint').textContent = b ? '分析中…（点「停止」可打断）' : '就绪';
+}
+function stopTask(){
+  req('GET', '/api/stop', null, function(){ /* 打断生效后请求会以「已停止」回复正常收尾 */ });
+}
+function chatRequest(message){
+  setBusyUI(true);
+  var th = el('div', 'thinking');
+  th.appendChild(document.createTextNode('OpsAgent 正在采集与分析…'));
+  chatEl.appendChild(th); scrollBottom();
+  req('POST', '/api/chat', {id: currentSid, message: message}, function(code, d){
+    if (th.parentNode) th.parentNode.removeChild(th);
+    if (code !== 200){
+      addErr((d && d.error) ? d.error : ('请求失败 HTTP ' + code));
+      if (d && d.pending) addConfirmCard(d.pending, 'pending');
+      if (d && d.id){ currentSid = d.id; loadSessions(); }
+    } else {
+      var steps = (d && d.steps) || [];
+      for (var i = 0; i < steps.length; i++) addStep(steps[i]);
+      addMsg('assistant', (d && d.reply) ? d.reply : '(无回复)');
+      if (d && d.confirm) addConfirmCard(d.confirm, 'pending');
+      applyChatMeta(d);
+    }
+    busy = false; setBusyUI(false);
+  });
+}
+function send(text){
+  if (busy) return;
+  text = (text || '').replace(/^\s+|\s+$/g, '');
+  if (!text) return;
+  var empty = chatEl.getElementsByClassName('empty')[0];
+  if (empty) clearNode(chatEl);
+  addMsg('user', text);
+  chatRequest(text);
+}
+
+/* ---------------- 上传（base64 JSON，与新版一致） ---------------- */
+function bufToB64(buf){
+  var bytes = new Uint8Array(buf);
+  var bin = '';
+  var CH = 0x2000;                       // IE 下 apply 参数过多会栈溢出，分小块
+  for (var i = 0; i < bytes.length; i += CH){
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + CH));
+  }
+  return btoa(bin);
+}
+function uploadFile(file, cb){
+  var name = file.name;
+  var reader = new FileReader();
+  reader.onload = function(){
+    var b64;
+    try { b64 = bufToB64(reader.result); }
+    catch(e){ addErr('读取「' + name + '」失败：' + e.message); if (cb) cb(false); return; }
+    req('POST', '/api/upload',
+        {id: currentSid, filename: name, encoding: 'base64', content: b64},
+        function(code, d){
+          if (code !== 200){
+            addErr('上传「' + name + '」失败：' + ((d && d.error) ? d.error : ('HTTP ' + code)));
+            if (cb) cb(false); return;
+          }
+          currentSid = d.id;
+          var empty = chatEl.getElementsByClassName('empty')[0];
+          if (empty) clearNode(chatEl);
+          addChip(d.upload.filename, d.upload.size, d.upload.kind_label, d.upload.brief);
+          loadSessions();
+          if (cb) cb(true);
+        });
+  };
+  reader.onerror = function(){ addErr('读取「' + name + '」失败'); if (cb) cb(false); };
+  reader.readAsArrayBuffer(file);
+}
+function uploadFiles(files){
+  if (!files || !files.length) return;
+  var i = 0;
+  function next(){
+    if (i >= files.length) { $('statusHint').textContent = '就绪'; return; }
+    var f = files[i++];
+    if (f.size > MAX_UPLOAD){
+      var mb = (f.size / 1048576).toFixed(1);
+      if (!confirm('「' + f.name + '」有 ' + mb + ' MB，超过单文件上限 ' +
+                   (MAX_UPLOAD / 1048576) + ' MB。\n\n是否只上传前 ' +
+                   (MAX_UPLOAD / 1048576) + ' MB？')) { next(); return; }
+      if (f.slice) f = f.slice(0, MAX_UPLOAD);
+    }
+    $('statusHint').textContent = '上传中 ' + (i) + '/' + files.length + '…';
+    uploadFile(f, function(){ next(); });
+  }
+  next();
+}
+
+/* ---------------- 设置 ---------------- */
+function openSettings(){
+  req('GET', '/api/config', null, function(st, d){
+    if (st !== 200 || !d) { alert('读取配置失败'); return; }
+    $('cfgEndpoint').value = d.endpoint || '';
+    $('cfgModel').value = d.model || '';
+    $('cfgKey').value = '';
+    $('cfgKey').placeholder = d.hasKey ? '已配置（留空则不修改）' : '未配置';
+    $('cfgDk').value = d.diagkit_path || '';
+    $('cfgVision').checked = d.enable_vision !== false;
+    $('cfgWrite').checked = d.allow_write_with_confirm !== false;
+    $('cfgMobile').checked = d.mobile_upload !== false;
+    if (d.max_upload_mb) MAX_UPLOAD = d.max_upload_mb * 1024 * 1024;
+    $('settings').className = 'mask open';
+  });
+}
+function saveSettings(){
+  var body = {
+    endpoint: $('cfgEndpoint').value,
+    model: $('cfgModel').value,
+    diagkit_path: $('cfgDk').value,
+    enable_vision: $('cfgVision').checked,
+    allow_write_with_confirm: $('cfgWrite').checked,
+    mobile_upload: $('cfgMobile').checked
+  };
+  if ($('cfgKey').value) body.apikey = $('cfgKey').value;
+  req('POST', '/api/config', body, function(st, d){
+    if (st !== 200){ alert('保存失败：' + ((d && d.error) || ('HTTP ' + st))); return; }
+    $('settings').className = 'mask';
+    $('statusHint').textContent = '设置已保存';
+  });
+}
+
+/* ---------------- 技能库 ---------------- */
+function openSkills(){
+  var box = $('skList');
+  clearNode(box);
+  box.appendChild(document.createTextNode('加载中…'));
+  $('skills').className = 'mask open';
+  req('GET', '/api/skills', null, function(st, d){
+    clearNode(box);
+    if (st !== 200 || !d || !d.skills || !d.skills.length){
+      box.appendChild(document.createTextNode('技能库为空或未启用。'));
+      return;
+    }
+    for (var i = 0; i < d.skills.length; i++){
+      var s = d.skills[i];
+      var it = el('div', 'skitem');
+      it.innerHTML = '<div class="nm">' + esc(s.name || s.id) + '</div>' +
+        '<div class="meta">' + esc(s.category || '') +
+        (s.description ? ' · ' + esc(s.description) : '') + '</div>';
+      box.appendChild(it);
+    }
+  });
+}
+
+/* ---------------- 事件绑定 ---------------- */
+$('newTask').onclick = newTask;
+$('btnSend').onclick = function(){
+  if (busy){ stopTask(); return; }   // 执行中：按钮即停止
+  var v = $('input').value; $('input').value = ''; send(v);
+};
+$('input').onkeydown = function(e){
+  e = e || window.event;
+  var k = e.keyCode || e.which;
+  if (k === 13 && !e.shiftKey){
+    if (e.preventDefault) e.preventDefault();
+    var v = $('input').value; $('input').value = ''; send(v);
+    return false;
+  }
+};
+$('btnUpload').onclick = function(){ $('fileInput').click(); };
+$('fileInput').onchange = function(){
+  var files = this.files || [];
+  var arr = [];
+  for (var i = 0; i < files.length; i++) arr.push(files[i]);
+  this.value = '';
+  uploadFiles(arr);
+};
+$('btnCollect').onclick = function(){
+  if (busy) return;
+  var empty = chatEl.getElementsByClassName('empty')[0];
+  if (empty) clearNode(chatEl);
+  addMsg('user', '（点击了「本机采集」）');
+  chatRequest('请对本机执行一次全面体检（collect，scope="full"），然后基于采集结果给出诊断结论与处置建议。');
+};
+$('btnBrief').onclick = function(){
+  // 兼容页从简：直接新窗口打开最新的 HTML 检测报告
+  req('GET', '/api/reports', null, function(st, d){
+    if (st !== 200 || !d || !d.reports || !d.reports.length){ addErr('还没有检测报告，请先点「本机采集」'); return; }
+    var html = null;
+    for (var i = 0; i < d.reports.length; i++){
+      if (d.reports[i].filename.slice(-5).toLowerCase() === '.html'){ html = d.reports[i].filename; break; }
+    }
+    if (!html){ addErr('Reports 目录里没有 HTML 检测报告'); return; }
+    window.open('/api/report-file?name=' + encodeURIComponent(html), '_blank');
+  });
+};
+$('btnSettings').onclick = openSettings;
+$('btnCloseSettings').onclick = function(){ $('settings').className = 'mask'; };
+$('btnSave').onclick = saveSettings;
+$('btnSkills').onclick = openSkills;
+$('btnCloseSkills').onclick = function(){ $('skills').className = 'mask'; };
+
+/* ---------------- 启动 ---------------- */
+renderEmpty();
+loadSessions();
+req('GET', '/api/config', null, function(st, d){
+  if (st === 200 && d){
+    NEED_ELEV = (d.is_admin === false);
+    if (d.max_upload_mb) MAX_UPLOAD = d.max_upload_mb * 1024 * 1024;
+  }
+});
+</script>
+</body>
+</html>

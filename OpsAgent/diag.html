@@ -1,0 +1,566 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpsAgent 运行诊断台</title>
+<style>
+  :root{
+    --bg:#f7f7f6; --panel:#fff; --border:#e7e6e2; --text:#22252a; --muted:#8b8e96;
+    --accent:#2f6b3a; --accent-soft:#eef4ea; --warn:#8a520b; --warn-soft:#faf0dd;
+    --danger:#a32d2d; --danger-soft:#fdeeee; --code:#f2f1ee;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Segoe UI","Microsoft YaHei","PingFang SC",sans-serif;
+       background:var(--bg);color:var(--text);font-size:13px;line-height:1.6}
+  .wrap{max-width:1080px;margin:0 auto;padding:26px 22px 60px}
+  header{display:flex;align-items:baseline;gap:12px;margin-bottom:18px;flex-wrap:wrap}
+  h1{font-size:19px;font-weight:650;margin:0}
+  .sub{color:var(--muted);font-size:12px}
+  a{color:var(--accent);text-decoration:none}
+  .bar{display:flex;gap:10px;align-items:center;margin-bottom:16px;flex-wrap:wrap}
+  button{font:inherit;padding:7px 14px;border:1px solid var(--border);border-radius:8px;
+         background:var(--panel);color:var(--text);cursor:pointer}
+  button:hover{background:var(--accent-soft)}
+  button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+  .tabs{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--border);margin:0 0 16px}
+  .tab{background:transparent;border:1px solid transparent;border-bottom:2px solid transparent;
+       border-radius:8px 8px 0 0;padding:8px 14px;color:var(--muted);font-weight:500;margin-bottom:-1px}
+  .tab:hover{background:var(--accent-soft);color:var(--text)}
+  .tab.active{background:var(--panel);border-color:var(--border);border-bottom-color:var(--accent);
+              color:var(--accent);font-weight:600}
+  .tab .cnt{display:inline-block;min-width:18px;margin-left:5px;padding:0 5px;border-radius:9px;
+            background:var(--code);color:var(--muted);font-size:11px;text-align:center;font-weight:500}
+  .tab.active .cnt{background:var(--accent-soft);color:var(--accent)}
+  .page{display:none}
+  .page.active{display:block;animation:fadein .16s ease}
+  @keyframes fadein{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:12px;
+        padding:18px 20px;margin-bottom:16px}
+  .card h2{font-size:15px;font-weight:600;margin:0 0 4px}
+  .card .hint{color:var(--muted);font-size:12px;margin-bottom:14px}
+  .sect{border-top:1px solid var(--border);margin-top:18px;padding-top:16px}
+  .sect.first{border-top:none;margin-top:14px;padding-top:0}
+  .sect h3{font-size:14px;font-weight:600;margin:0 0 4px}
+  .clist{margin:6px 0 4px 18px;padding:0}
+  .clist li{margin:4px 0}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+  .kpi{background:var(--code);border-radius:10px;padding:12px 14px}
+  .kpi .v{font-size:22px;font-weight:650;line-height:1.2}
+  .kpi .l{color:var(--muted);font-size:11px;margin-top:4px}
+  table{width:100%;border-collapse:collapse;font-size:12.5px}
+  th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--border)}
+  th{color:var(--muted);font-weight:500}
+  tr:last-child td{border-bottom:none}
+  .track{height:8px;background:var(--code);border-radius:5px;overflow:hidden;min-width:80px}
+  .fill{height:100%;background:var(--accent);border-radius:5px}
+  .fill.warn{background:var(--warn)}
+  .tag{display:inline-block;padding:1px 8px;border-radius:10px;font-size:11px;
+       background:var(--accent-soft);color:var(--accent)}
+  .tag.w{background:var(--warn-soft);color:var(--warn)}
+  .tag.d{background:var(--danger-soft);color:var(--danger)}
+  .empty{color:var(--muted);padding:14px 0}
+  details{border-top:1px solid var(--border);padding:8px 0}
+  details:first-of-type{border-top:none}
+  summary{cursor:pointer;padding:4px 0}
+  pre{background:var(--code);border-radius:8px;padding:10px;font-size:11.5px;
+      overflow:auto;white-space:pre-wrap;word-break:break-all;margin:8px 0 0}
+  .note{color:var(--muted);font-size:11.5px;margin-top:10px}
+  .guard{display:none;border-color:#e6c98a;background:var(--warn-soft);color:var(--warn)}
+  .guard h2{color:var(--warn)}
+  .guard code{background:#fff;padding:1px 6px;border-radius:5px}
+  .guard a.go{display:inline-block;margin-top:10px;padding:8px 16px;border-radius:8px;
+              background:var(--accent);color:#fff;font-weight:600}
+  button.sm{padding:3px 10px;font-size:12px;border-radius:6px}
+  .acts{display:flex;gap:8px;align-items:center;margin:10px 0 4px;flex-wrap:wrap}
+  .msg{color:var(--accent);font-size:12px}
+  .editor{background:var(--code);border-radius:10px;padding:12px;margin-top:8px}
+  .editor label{display:block;font-size:11.5px;color:var(--muted);margin:8px 0 3px}
+  .editor input,.editor textarea{width:100%;font:inherit;font-size:12px;padding:6px 8px;
+    border:1px solid var(--border);border-radius:6px;background:#fff;color:var(--text)}
+  .editor textarea{font-family:Consolas,"Microsoft YaHei",monospace;line-height:1.5;resize:vertical}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .lesson{display:flex;gap:6px;align-items:center;padding:7px 0;
+    border-bottom:1px solid var(--border);flex-wrap:wrap}
+  .lesson:last-child{border-bottom:none}
+  tr.mrow{cursor:pointer}
+  tr.mrow:hover td{background:var(--accent-soft)}
+  tr.mdetail td{background:var(--code);padding:8px 12px}
+  tr.mdetail table{font-size:12px}
+  tr.mdetail th,tr.mdetail td{padding:4px 8px}
+  .pager{display:flex;gap:6px;align-items:center;justify-content:flex-end;flex-wrap:wrap;margin-top:12px}
+  .pager .sub{margin-right:auto}
+  .pager .pn{color:var(--muted);font-size:12px;margin-left:2px}
+  .pager button.sm.active{background:var(--accent);border-color:var(--accent);color:#fff}
+  .pager button[disabled]{opacity:.4;cursor:default;background:var(--panel)}
+  .chnav{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 8px}
+  .chnav .sub{margin-right:auto}
+  .chnav button[disabled]{opacity:.4;cursor:default;background:var(--panel)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>运行诊断台</h1>
+    <span class="sub">卡点定位 · 自我进化度量 · 效率对比 · OpsAgent v2.46</span>
+    <span class="sub" style="margin-left:auto"><a href="/">← 返回主界面</a></span>
+  </header>
+  <div class="bar">
+    <button class="primary" onclick="load()">刷新数据</button>
+    <button onclick="toggleAuto()" id="autoBtn">自动刷新：关</button>
+    <span class="sub" id="stamp"></span>
+  </div>
+
+  <nav class="tabs" id="tabs" role="tablist">
+    <button class="tab active" data-tab="overview" role="tab" aria-selected="true" onclick="showTab('overview')">运行概览</button>
+    <button class="tab" data-tab="cands" role="tab" aria-selected="false" onclick="showTab('cands')">沉淀候选<span class="cnt" id="cnt-cands">–</span></button>
+    <button class="tab" data-tab="learning" role="tab" aria-selected="false" onclick="showTab('learning')">学习效果<span class="cnt" id="cnt-learning">–</span></button>
+    <button class="tab" data-tab="logs" role="tab" aria-selected="false" onclick="showTab('logs')">请求日志<span class="cnt" id="cnt-logs">–</span></button>
+    <button class="tab" data-tab="changelog" role="tab" aria-selected="false" onclick="showTab('changelog')">版本迭代说明<span class="cnt" id="cnt-changelog">–</span></button>
+  </nav>
+
+  <div class="card guard" id="guard">
+    <h2>请通过 OpsAgent 服务地址打开诊断台</h2>
+    <div>检测到你是直接双击打开的本地文件（<code>file://</code>）。诊断台的数据来自本机 OpsAgent 服务，直接打开文件时浏览器不允许它访问接口，所以会显示「Failed to fetch」。</div>
+    <div style="margin-top:8px">正确做法：先启动 OpsAgent（<code>启动运维专家.cmd</code> 或 <code>OpsAgent.exe</code>，保持运行），再点下面的地址：</div>
+    <a class="go" href="http://127.0.0.1:8765/diag.html">打开 http://127.0.0.1:8765/diag.html</a>
+    <div class="note">如果启动时换过端口（例如 <code>OpsAgent.exe 8820</code>），把地址里的 <code>8765</code> 换成对应端口即可；也可以直接在主界面右上角点「📈 诊断台」进入。</div>
+  </div>
+
+  <section class="page active" id="page-overview">
+    <div class="card">
+      <h2>运行概览 · 效率对比 · 卡点排行</h2>
+      <div class="hint">同一板块三部分：先看核心指标，再看与人工检测的耗时对比，最后定位耗时卡点</div>
+
+      <div class="sect first">
+        <h3>运行概览</h3>
+        <div class="hint">基于最近 2000 条结构化日志与全部历史会话，只读统计；耗时口径 = 一次任务从发起到给出回复的实际时间</div>
+        <div class="grid" id="kpis"></div>
+      </div>
+
+      <div class="sect">
+        <h3>效率对比 · 预计人工检测耗时</h3>
+        <div class="hint">把每个任务实际用到的取证 / 检索 / 判断动作，折算成运维工程师手工完成同样检测所需的时间，再与 AI 实际耗时逐条对比（点击表格行可展开分项明细）</div>
+        <div id="manual"><div class="empty">加载中…</div></div>
+      </div>
+
+      <div class="sect">
+        <h3>卡点排行</h3>
+        <div class="hint">按累计耗时排序；耗时口径同概览：<b>平均每次</b> = 累计 ÷ 次数，<b>最近一次</b> = 最近一条日志里该阶段的耗时；阶段按轮次归并（模型全部轮次合为一行）；并行调用的耗时会各自累加，可能大于实际等待；标黄的是超过阈值的慢调用（模型 20s / 采集 30s / 工具 15s）</div>
+        <div id="bn"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="page" id="page-cands">
+    <div class="card">
+      <h2>自我进化 · 沉淀候选</h2>
+      <div class="hint">只有「有结论 + 有证据 + 无反复追问」的高质量会话才进入候选；不会自动写入——由你点击「一键沉淀为案例」或编辑后「升格为技能」才落盘。列表越积越多，每页 10 条</div>
+      <div id="cands"><div class="empty">加载中…</div></div>
+    </div>
+  </section>
+
+  <section class="page" id="page-learning">
+    <div class="card">
+      <h2>自我进化 · 学习效果（召回与反馈回流）</h2>
+      <div class="hint">模型每次知识库检索的命中会被记账；你对回答点「👍 有用 / 👎 没帮上」后，反馈回流到本会话召回的案例/技能与激活的技能上：好评提权、差评降权；差评说明沉淀为历史教训</div>
+      <div id="learning"><div class="empty">加载中…</div></div>
+    </div>
+  </section>
+
+  <section class="page" id="page-logs">
+    <div class="card">
+      <h2>最近请求日志</h2>
+      <div class="hint" id="logpath"></div>
+      <div id="logs"></div>
+    </div>
+  </section>
+
+  <section class="page" id="page-changelog">
+    <div class="card">
+      <h2>版本迭代说明</h2>
+      <div class="hint">按时间正序：从最早的初始框架版本到最新版本，自动取自项目 README 的更新日志；默认停在最新一页并展开最新版本，可点「« 最早版本」回到第一版；其余点击可展开看该版本改了什么。每页 10 个版本</div>
+      <div id="changelog"><div class="empty">加载中…</div></div>
+    </div>
+  </section>
+
+  <div class="note">数据全部来自本机 <code>data\opsagent.log</code> 与 <code>sessions\</code>，不联网、不上传。</div>
+</div>
+
+<script>
+let timer=null, _ins=null, _tr=null;
+const TABS=['overview','cands','learning','logs','changelog'];
+const LOG_LIMIT=1000;
+const PAGE_SIZE={cands:10, logs:20, changelog:10, kb:10, lessons:10, manual:10};
+const PG={};
+const PHASE_CN={llm_round_stream:'模型流式调用',llm_round:'模型调用',prefetch_collect:'预采集',
+  tool_collect:'现场采集',tool_read_upload:'读取上传证据',tool_read_local_file:'读取本机文件',
+  tool_run_readonly_command:'只读命令',tool_kb_search:'知识库检索',tool_kb_save:'案例沉淀',
+  tool_load_report:'加载报告',tool_load_skill:'加载技能',tool_run_write_command:'写操作确认',
+  tool_collect_diagnostics:'全面体检',tool_collect_probe:'点采探针',tool_list_skills:'列出技能'};
+function phaseLabel(n){ return PHASE_CN[n] ? PHASE_CN[n]+'（'+n+'）' : n; }
+function fmtms(ms){ return ms>=1000 ? (ms/1000).toFixed(1)+'s' : ms+'ms'; }
+function fmtdur(ms){
+  ms=Math.max(0,Math.round(ms||0));
+  if(ms<60000) return (ms/1000).toFixed(ms<10000?1:0)+' 秒';
+  if(ms<3600000) return (ms/60000).toFixed(1)+' 分钟';
+  return (ms/3600000).toFixed(1)+' 小时';
+}
+function toggleM(i){
+  const el=document.getElementById('mrow-'+i);
+  if(el) el.style.display=(el.style.display==='none'||!el.style.display)?'table-row':'none';
+}
+function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+async function postJSON(u,payload){
+  const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload||{})});
+  let d={};
+  try{ d=await r.json(); }catch(_){ throw new Error('服务端返回异常 HTTP '+r.status); }
+  if(!r.ok || d.ok===false) throw new Error(d.error||d.message||('HTTP '+r.status));
+  return d;
+}
+async function saveCase(sid,btn){
+  if(btn){btn.disabled=true;btn.textContent='沉淀中…';}
+  try{
+    await postJSON('/api/evolve',{action:'save_case',id:sid});
+    load();
+  }catch(e){ if(btn){btn.disabled=false;btn.textContent='💾 一键沉淀为案例';} alert('沉淀失败：'+e.message); }
+}
+function toggleSkill(i){
+  const el=document.getElementById('ed-'+i);
+  if(el) el.style.display=(el.style.display==='none'||!el.style.display)?'block':'none';
+}
+async function saveSkill(i,btn){
+  const g=id=>{const e=document.getElementById(id);return e?e.value:'';};
+  const payload={action:'save_skill', id:(window._cands[i]||{}).sid||'',
+    name:g('sk-name-'+i), triggers:g('sk-trig-'+i), keywords:g('sk-kw-'+i),
+    category:g('sk-cat-'+i), summary:g('sk-sum-'+i), body:g('sk-body-'+i)};
+  if(btn){btn.disabled=true;btn.textContent='保存中…';}
+  try{
+    const d=await postJSON('/api/evolve',payload);
+    const m=document.getElementById('skmsg-'+i);
+    if(m) m.textContent='✓ '+String(d.message||'').replace(/\n/g,' ');
+    if(btn) btn.textContent='✓ 已升格为技能';
+    load();
+  }catch(e){ if(btn){btn.disabled=false;btn.textContent='保存为技能';} alert('升格失败：'+e.message); }
+}
+async function delLesson(lid,btn){
+  if(!confirm('删除这条教训？删除后不再注入后续会话。')) return;
+  try{ await postJSON('/api/evolve',{action:'delete_lesson',lid:lid}); load(); }
+  catch(e){ alert('删除失败：'+e.message); }
+}
+function toggleAuto(){
+  const b=document.getElementById('autoBtn');
+  if(timer){clearInterval(timer);timer=null;b.textContent='自动刷新：关';}
+  else{
+    timer=setInterval(function(){
+      const ae=document.activeElement;
+      if(ae&&/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) return;   // 正在编辑技能时不刷新，避免冲掉输入
+      load();
+    },10000);
+    b.textContent='自动刷新：开';
+  }
+}
+async function getJSON(u){
+  const r=await fetch(u,{cache:'no-store'});
+  if(!r.ok) throw new Error(u+' 返回 HTTP '+r.status);
+  const t=await r.text();
+  try{ return JSON.parse(t); }
+  catch(_){ throw new Error(u+' 返回的不是 JSON（'+t.slice(0,40).replace(/\s+/g,' ')+'…）'); }
+}
+
+/* ---------- 顶部标签页：每个板块单独一页，点按钮切换（#hash 可直达） ---------- */
+function tabFromHash(){
+  const h=(location.hash||'').replace(/^#/,'');
+  return TABS.indexOf(h)>=0?h:'overview';
+}
+function showTab(name,keepHash){
+  if(TABS.indexOf(name)<0) name='overview';
+  TABS.forEach(function(t){
+    const pg=document.getElementById('page-'+t);
+    const btn=document.querySelector('#tabs .tab[data-tab="'+t+'"]');
+    if(pg) pg.classList.toggle('active',t===name);
+    if(btn){ btn.classList.toggle('active',t===name); btn.setAttribute('aria-selected',t===name?'true':'false'); }
+  });
+  if(!keepHash){
+    try{ history.replaceState(null,'','#'+name); }
+    catch(_){ try{ location.hash=name; }catch(__){} }
+  }
+  try{ window.scrollTo(0,0); }catch(_){}
+}
+
+/* ---------- 通用分页：PG 记当前页，数据变更后自动钳制到有效范围 ---------- */
+function paging(key,total){
+  const size=PAGE_SIZE[key]||10;
+  const pages=Math.max(1,Math.ceil(total/size));
+  let cur=PG[key];
+  if(cur==null) cur=(key==='changelog')?pages:1;   // 版本说明默认停在最新一页（正序排列时最新在最后）
+  if(cur>pages) cur=pages;
+  if(cur<1) cur=1;
+  PG[key]=cur;
+  const off=(cur-1)*size;
+  return {cur:cur,pages:pages,off:off,end:Math.min(total,off+size),size:size,total:total};
+}
+function pagerHTML(key,total){
+  const p=paging(key,total);
+  if(!total) return '';
+  if(p.pages<=1) return `<div class="pager" id="pg-${key}"><span class="sub">共 ${total} 条</span></div>`;
+  let nums='';
+  if(p.pages<=7){
+    for(let n=1;n<=p.pages;n++) nums+=`<button class="sm ${n===p.cur?'active':''}" onclick="goPage('${key}',${n})">${n}</button>`;
+  }
+  return `<div class="pager" id="pg-${key}">`+
+    `<span class="sub">第 ${p.off+1}–${p.end} 条 / 共 ${total} 条 · 每页 ${p.size} 条</span>`+
+    `<button class="sm" onclick="goPage('${key}',${p.cur-1})"${p.cur<=1?' disabled':''}>‹ 上一页</button>`+
+    nums+
+    `<button class="sm" onclick="goPage('${key}',${p.cur+1})"${p.cur>=p.pages?' disabled':''}>下一页 ›</button>`+
+    `<span class="pn">${p.cur} / ${p.pages} 页</span>`+
+  `</div>`;
+}
+function goPage(key,n){
+  PG[key]=Math.max(1,n|0);
+  renderAll();
+  const el=document.getElementById('pg-'+key);
+  if(el&&el.scrollIntoView){ try{ el.scrollIntoView({block:'nearest'}); }catch(_){} }
+}
+
+/* ---------- 各板块渲染 ---------- */
+function renderKpis(ins){
+  const m=ins.metrics||{};
+  document.getElementById('kpis').innerHTML=[
+    ['任务数',m.task_count||m.requests||0],
+    ['AI 平均耗时',fmtms(m.avg_ms||0),'全部已完成任务'],
+    ['预计人工均耗',m.manual_avg_ms?fmtdur(m.manual_avg_ms):'—','手工做同样检测'],
+    ['平均效率倍数',m.efficiency_ratio?('×'+m.efficiency_ratio):'—','人工合计 ÷ AI 合计'],
+    ['累计节省',m.saved_total_ms?fmtdur(m.saved_total_ms):'—','相对人工检测'],
+    ['最近一次耗时',fmtms(m.last_ms||0),m.last_brief||''],
+    ['成功率',(m.success_rate||0)+'%'],
+    ['技能命中率',(m.skill_hit_rate||0)+'%'],
+    ['平均工具数',m.avg_tools||0],
+    ['知识库复用',m.kb_reuse||0],
+    ['沉淀案例',(ins.kb||{}).沉淀案例||0],
+    ['技能总数',(ins.skills||{}).技能总数||0]
+  ].map(([l,v,h])=>`<div class="kpi"><div class="v">${esc(v)}</div><div class="l">${esc(l)}${h?' · '+esc(h):''}</div></div>`).join('');
+}
+
+function renderManual(ins){
+  const M=ins.manual||{}, mrows=M.rows||[], mrules=M.rules||[];
+  const box=document.getElementById('manual');
+  if(!M.count){
+    box.innerHTML='<div class="empty">还没有可对比的任务。完成一次对话后即可看到「AI 实际耗时 vs 预计人工检测耗时」。</div>';
+    return;
+  }
+  const p=paging('manual',mrows.length);
+  box.innerHTML=`<div class="grid">`+
+      [['累计人工预计',fmtdur(M.total_manual_ms),'共 '+M.count+' 个任务'],
+       ['累计 AI 实际',fmtdur(M.total_ai_ms),'含模型与工具等待'],
+       ['累计节省',fmtdur(M.total_saved_ms),(M.saved_pct||0)+'% 工时'],
+       ['整体效率倍数','×'+(M.overall_ratio||0),'人工合计 ÷ AI 合计'],
+       ['平均每任务倍数','×'+(M.avg_ratio||0),'各任务倍数算术平均'],
+       ['平均 AI / 人工',fmtdur(M.avg_ai_ms)+' / '+fmtdur(M.avg_manual_ms),'单任务均值']]
+        .map(([l,v,h])=>`<div class="kpi"><div class="v">${esc(v)}</div><div class="l">${esc(l)}${h?' · '+esc(h):''}</div></div>`).join('')+
+      `</div>`+
+      `<table style="margin-top:12px"><thead><tr><th>时间</th><th>任务</th><th>AI 实际</th><th>人工预计</th><th>节省</th><th>效率倍数</th><th>主要人工耗时项</th></tr></thead><tbody>`+
+      mrows.slice(p.off,p.end).map((r,k)=>{
+        const i=p.off+k;
+        const saved=r.saved_ms<0
+          ? `<span class="tag d">多花 ${fmtdur(Math.abs(r.saved_ms))}</span>`
+          : `<span class="tag">省 ${fmtdur(r.saved_ms)}</span>`;
+        return `<tr class="mrow" onclick="toggleM(${i})" title="点击展开分项明细">`+
+          `<td>${esc((r.ts||'').replace('T',' ').slice(5,16))}</td>`+
+          `<td>${esc((r.brief||'—').slice(0,44))}</td>`+
+          `<td>${fmtdur(r.ai_ms)}</td><td>${fmtdur(r.manual_ms)}</td>`+
+          `<td>${saved}</td><td><b>×${r.ratio}</b></td>`+
+          `<td>${esc(r.top||'—')}</td></tr>`+
+          `<tr class="mdetail" id="mrow-${i}" style="display:none"><td colspan="7">`+
+            `<table><thead><tr><th>人工动作</th><th>次数</th><th>单次耗时</th><th>小计</th></tr></thead><tbody>`+
+            (r.breakdown||[]).map(b=>`<tr><td>${esc(b.label)}</td><td>${b.count} ${esc(b.unit)}</td><td>${b.sec}s</td><td>${fmtdur(b.sub_ms)}</td></tr>`).join('')+
+            `</tbody></table>`+
+            `<div class="note">任务 ${esc(r.trace)}${(r.skills&&r.skills.length)?' · 技能 '+esc(r.skills.join('、')):''} · AI 实际 ${fmtdur(r.ai_ms)}，预计人工 ${fmtdur(r.manual_ms)}`+
+            `${r.saved_ms<0?'（本次 AI 慢于人工）':'，节省 '+fmtdur(r.saved_ms)}</div>`+
+          `</td></tr>`;
+      }).join('')+
+      `</tbody></table>`+
+      pagerHTML('manual',mrows.length)+
+      `<details style="margin-top:10px"><summary>估算口径与单次耗时系数（可调）</summary>`+
+        `<table><thead><tr><th>人工动作</th><th>计量单位</th><th>单次耗时</th></tr></thead><tbody>`+
+        mrules.map(x=>`<tr><td>${esc(x.label)}</td><td>每${esc(x.unit)}</td><td>${x.sec}s</td></tr>`).join('')+
+        `</tbody></table>`+
+        `<div class="note">${esc(M.note||'')}</div>`+
+      `</details>`;
+}
+
+function renderBn(ins){
+  const bn=ins.bottlenecks||[];
+  document.getElementById('bn').innerHTML=bn.length?
+    `<table><thead><tr><th>阶段</th><th>平均每次</th><th>分布</th><th>最近一次</th><th>最慢</th><th>次数</th><th>超阈值</th></tr></thead><tbody>`+
+    bn.map(x=>{const mx=Math.max(...bn.map(y=>y.avg_ms||0),1);
+      return `<tr><td>${esc(phaseLabel(x.name))}</td><td>${fmtms(x.avg_ms||0)}</td>`+
+        `<td><div class="track"><div class="fill ${x.warn?'warn':''}" style="width:${Math.round((x.avg_ms||0)/mx*100)}%"></div></div></td>`+
+        `<td>${fmtms(x.last_ms||0)}</td><td>${fmtms(x.max_ms)}</td><td>${x.count}</td><td>${x.warn?`<span class="tag w">${x.warn} 次</span>`:'—'}</td></tr>`;}).join('')+
+    `</tbody></table>` : '<div class="empty">尚无运行日志。发起一次对话后即可看到卡点分布。</div>';
+}
+
+function renderCands(ins){
+  const cs=ins.candidates||[];
+  window._cands=cs;
+  const box=document.getElementById('cands');
+  if(!cs.length){
+    box.innerHTML='<div class="empty">暂无达标候选。质量分 ≥70 且证据充分的会话会自动出现在这里。</div>';
+    return;
+  }
+  const p=paging('cands',cs.length);
+  box.innerHTML=
+    (cs.length>PAGE_SIZE.cands?`<div class="note" style="margin:0 0 8px">共 ${cs.length} 条 · 按质量分从高到低 · 每页 ${PAGE_SIZE.cands} 条</div>`:'')+
+    cs.slice(p.off,p.end).map((c,k)=>{
+      const i=p.off+k;
+      const d=c.skill_draft||{};
+      const caseBtn = c.saved
+        ? `<span class="tag" title="案例文件：${esc(c.saved)}">✓ 已沉淀为案例</span>`
+        : `<button class="sm primary" onclick="saveCase('${esc(c.sid)}', this)">💾 一键沉淀为案例</button>`;
+      return `<details><summary><span class="tag">${c.score} 分</span> ${esc(c.title)}${c.saved?' <span class="tag">已入库</span>':''}</summary>`+
+      `<div style="padding-left:8px;color:var(--muted)">`+
+      `<div><b>现象：</b>${esc(c.symptom||'—')}</div>`+
+      `<div><b>关键词：</b>${(c.keywords||[]).map(k=>`<span class="tag">${esc(k)}</span>`).join(' ')||'—'}</div>`+
+      `<div><b>用过的工具：</b>${esc((c.actions||[]).join(' → '))}</div>`+
+      `<div><b>结论摘要：</b>${esc((c.root_cause_hint||'').slice(0,300))}</div>`+
+      `<div class="acts">${caseBtn}<button class="sm" onclick="toggleSkill(${i})">⬆ 升格为技能</button></div>`+
+      `<div class="editor" id="ed-${i}" style="display:none">`+
+        `<div class="hint" style="margin-bottom:2px">技能入库后会在后续同类问题开始时自动匹配展开；请核对名称/触发词/正文后再保存（正文 ≥80 字，至少 1 个触发词）。</div>`+
+        `<label>技能名称</label><input id="sk-name-${i}" value="${esc(d.name||'')}">`+
+        `<div class="two"><div><label>触发词（逗号分隔）</label><input id="sk-trig-${i}" value="${esc(d.triggers||'')}"></div>`+
+        `<div><label>关键词</label><input id="sk-kw-${i}" value="${esc(d.keywords||'')}"></div></div>`+
+        `<div class="two"><div><label>类别</label><input id="sk-cat-${i}" value="${esc(d.category||'经验沉淀')}"></div>`+
+        `<div><label>一句话摘要</label><input id="sk-sum-${i}" value="${esc(d.summary||'')}"></div></div>`+
+        `<label>技能正文（markdown）</label><textarea id="sk-body-${i}" rows="10">${esc(d.body||'')}</textarea>`+
+        `<div class="acts"><button class="sm primary" onclick="saveSkill(${i}, this)">保存为技能</button><span class="msg" id="skmsg-${i}"></span></div>`+
+      `</div>`+
+      `<div class="note">会话 ${esc(c.sid)} · 一键沉淀会把会话结论自动整理进 knowledge\cases；升格为技能后会进入 knowledge 同级 skills\learned，并由技能匹配自动激活</div></div></details>`;
+    }).join('')+
+    pagerHTML('cands',cs.length);
+}
+
+function renderLearning(ins){
+  const L=ins.learning||{}, K=L.kb||{}, rows=K['条目']||[], lessons=L.lessons||[];
+  let html=`<div class="grid">`+
+    [['知识召回次数',K['召回次数']||0],['反馈好评',K['好评']||0],['反馈差评',K['差评']||0],
+     ['召回有效率',(K['有效率']==null?'—':K['有效率']+'%')],['已沉淀教训',L.lessons_total||0]]
+      .map(([l,v])=>`<div class="kpi"><div class="v">${esc(v)}</div><div class="l">${esc(l)}</div></div>`).join('')+
+    `</div>`;
+  if(rows.length){
+    const p=paging('kb',rows.length);
+    html+=`<table style="margin-top:12px"><thead><tr><th>条目</th><th>类型</th><th>召回</th><th>👍</th><th>👎</th><th>有效率</th><th>排序系数</th><th>最近召回</th></tr></thead><tbody>`+
+      rows.slice(p.off,p.end).map(r=>`<tr><td>${esc(r.title)}</td><td>${esc(r.kind_label)}</td><td>${r.recalls}</td><td>${r.good}</td><td>${r.bad}</td>`+
+        `<td>${r.rate==null?'—':r.rate+'%'}</td><td><span class="tag ${r.boost<1?'d':''}">×${r.boost}</span></td><td>${esc(r.last_recall||'—')}</td></tr>`).join('')+
+      `</tbody></table>`+
+      pagerHTML('kb',rows.length);
+  }else{
+    html+=`<div class="empty">还没有召回记录。对话中模型调用知识库检索后，会在你点 👍/👎 后回流为效果数据。</div>`;
+  }
+  html+=`<div class="note">排序系数 = 1 + 0.2×好评 − 0.35×差评（钳制 0.25~1.8）：好评的案例/技能在后续检索与技能匹配里更靠前，差评多的自动降权。</div>`+
+    `<h3 style="font-size:13px;margin:16px 0 6px">历史教训（来自你的纠正，自动注入后续会话的系统提示）</h3>`;
+  if(lessons.length){
+    const p=paging('lessons',lessons.length);
+    html+=lessons.slice(p.off,p.end).map(x=>`<div class="lesson"><span class="tag ${x.rating==='bad'?'d':''}">${x.rating==='bad'?'避免':'有效'}</span> <span>${esc(x.text)}</span>`+
+        `<span class="note" style="margin:0 6px">${esc(x.ts||'')}${x.title?' · 《'+esc(x.title)+'》':''}</span>`+
+        `<button class="sm" onclick="delLesson('${esc(x.id)}', this)">删除</button></div>`).join('')+
+      pagerHTML('lessons',lessons.length);
+  }else{
+    html+='<div class="empty">暂无教训。对回答点「👎 没帮上」并填写原因后会自动沉淀到这里。</div>';
+  }
+  document.getElementById('learning').innerHTML=html;
+}
+
+function logRecords(){
+  return ((_tr&&_tr.records)||[]).filter(r=>r.type==='trace_start'||r.type==='trace_end'||r.type==='request_error');
+}
+
+function renderLogs(){
+  if(!_ins) return;
+  document.getElementById('logpath').textContent=((_tr&&_tr.log_path)||'')+'  ·  日志'+((_tr&&_tr.enabled)?'已启用':'未启用');
+  const rs=logRecords().slice().reverse();
+  const box=document.getElementById('logs');
+  if(!rs.length){ box.innerHTML='<div class="empty">还没有记录。</div>'; return; }
+  const p=paging('logs',rs.length);
+  box.innerHTML=
+    `<div class="note" style="margin:0 0 6px">按时间倒序（最新在前）· 每页 ${PAGE_SIZE.logs} 条 · 仅加载日志末尾最近 ${LOG_LIMIT} 条原始记录</div>`+
+    rs.slice(p.off,p.end).map(r=>
+      `<details><summary><span class="tag ${r.type==='trace_end'?'':'w'}">${esc(r.type)}</span> `+
+      `${esc(r.trace)} · ${esc(r.brief||(r.summary&&(r.summary.ms+'ms'))||'')}</summary>`+
+      `<pre>${esc(JSON.stringify(r,null,2))}</pre></details>`).join('')+
+    pagerHTML('logs',rs.length);
+}
+
+function renderChangelog(ins){
+  const CL=ins.changelog||[];
+  const box=document.getElementById('changelog');
+  if(!CL.length){
+    box.innerHTML='<div class="empty">README.md 中暂未找到更新日志条目（- **vX.Y 标题**）。</div>';
+    return;
+  }
+  const p=paging('changelog',CL.length);
+  const firstVer=CL[0].ver||'', lastVer=CL[CL.length-1].ver||'';
+  box.innerHTML=
+    `<div class="chnav">`+
+      `<span class="sub">共 ${CL.length} 个版本 · <b>${esc(firstVer)}</b> → <b>${esc(lastVer)}</b> · 按时间正序（最早的初始框架在前，最新在后）</span>`+
+      `<button class="sm" onclick="goPage('changelog',1)"${p.cur<=1?' disabled':''}>« 最早版本</button>`+
+      `<button class="sm" onclick="goPage('changelog',99999)"${p.cur>=p.pages?' disabled':''}>最新版本 »</button>`+
+    `</div>`+
+    CL.slice(p.off,p.end).map((c,i)=>
+      `<details${p.cur===p.pages&&i===p.end-p.off-1?' open':''}>`+
+      `<summary><span class="tag">${esc(c.ver)}</span> <b>${esc(c.title)}</b>`+
+      `<span class="note" style="margin:0 0 0 8px">${(c.items||[]).length} 条要点</span></summary>`+
+      ((c.items||[]).length?`<ul class="clist">${c.items.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'<div class="note">该版本无要点记录</div>')+
+      `</details>`).join('')+
+    pagerHTML('changelog',CL.length)+
+    `<div class="note">共 ${CL.length} 个版本 · 每页 ${PAGE_SIZE.changelog} 个 · 数据来源：README.md 更新日志（- **vX.Y 标题** 条目）</div>`;
+}
+
+function setCnt(id,n){ const e=document.getElementById(id); if(e) e.textContent=String(n); }
+function updateCounts(ins){
+  setCnt('cnt-cands',(ins.candidates||[]).length);
+  setCnt('cnt-learning',(((ins.learning||{}).kb||{})['条目']||[]).length);
+  setCnt('cnt-logs',logRecords().length);
+  setCnt('cnt-changelog',(ins.changelog||[]).length);
+}
+
+function renderAll(){
+  if(!_ins) return;
+  renderKpis(_ins);
+  renderManual(_ins);
+  renderBn(_ins);
+  renderCands(_ins);
+  renderLearning(_ins);
+  renderLogs();
+  renderChangelog(_ins);
+  updateCounts(_ins);
+}
+
+async function load(){
+  const stamp=document.getElementById('stamp');
+  if(location.protocol==='file:'){
+    document.getElementById('guard').style.display='block';
+    stamp.textContent='请先启动 OpsAgent，再通过服务地址打开';
+    return;
+  }
+  stamp.textContent='加载中…';
+  try{
+    const res=await Promise.all([
+      getJSON('/api/insights'),
+      getJSON('/api/trace?limit='+LOG_LIMIT)
+    ]);
+    _ins=res[0]; _tr=res[1];
+    renderAll();
+    stamp.textContent='更新于 '+new Date().toLocaleTimeString();
+  }catch(e){
+    stamp.textContent = (e instanceof TypeError)
+      ? '加载失败：连不上本机 OpsAgent 服务（请确认 OpsAgent 仍在运行，或页面端口与服务端口一致）'
+      : '加载失败：'+e.message;
+  }
+}
+
+showTab(tabFromHash(),true);
+window.addEventListener('hashchange',function(){ showTab(tabFromHash(),true); });
+load();
+</script>
+</body>
+</html>

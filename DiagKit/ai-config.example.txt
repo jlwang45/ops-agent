@@ -1,0 +1,16 @@
+# Ask-AI 配置模板。把本文件改名为 ai-config.txt 并填入真实值即可启用。
+# 三行都要有，= 后面的空格会被忽略。
+#
+# endpoint：OpenAI 兼容接口地址（不含 /chat/completions，脚本会自动补）
+#           例：https://api.openai.com/v1
+#               https://公司内部网关地址/v1
+# model：  模型名，例 gpt-4o / deepseek-chat / 公司网关支持的模型
+# apikey： 对应的密钥
+#
+# 安全提醒：启用后，DiagKit 生成的简报（含进程清单、服务清单、
+# 安装的安全软件等本机信息）会发送给该 endpoint 指向的服务方。
+# 请确认这符合你公司的数据外发规定；内网环境建议走公司自建网关。
+
+endpoint=
+model=
+apikey=

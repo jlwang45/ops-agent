@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>疑难排查手册 — 过热 / 蓝屏 / 睡眠唤醒</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f7f6f3;color:#1f1f1d;font-family:system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;font-size:14px;line-height:1.7}
+.wrap{max-width:920px;margin:0 auto;padding:30px 20px 70px}
+h1{font-size:22px;font-weight:500;margin:0 0 6px}
+.sub{color:#6b6a65;font-size:13px;margin-bottom:24px}
+h2{font-size:17px;font-weight:500;margin:34px 0 14px;padding-bottom:8px;border-bottom:1px solid #e6e4de}
+h3{font-size:14px;font-weight:500;margin:22px 0 8px;color:#2c2c2a}
+h4{font-size:13px;font-weight:500;margin:16px 0 6px;color:#3a3a37}
+.card{background:#fff;border:1px solid #e6e4de;border-radius:12px;padding:18px 20px;margin-bottom:16px}
+p{margin:8px 0}
+ul,ol{margin:8px 0;padding-left:22px}
+li{margin:4px 0}
+code{font-family:ui-monospace,Consolas,monospace;font-size:12.5px;background:#f2f0eb;padding:1px 5px;border-radius:4px;color:#3a3a37}
+pre{background:#f7f6f3;border-left:3px solid #c9c6bd;border-radius:0 8px 8px 0;padding:11px 14px;font-family:ui-monospace,Consolas,monospace;font-size:12.5px;overflow:auto;margin:10px 0;color:#33322f;line-height:1.55}
+table{width:100%;border-collapse:collapse;font-size:13px;margin:10px 0}
+th{text-align:left;font-weight:500;color:#6b6a65;font-size:12px;padding:7px 8px;border-bottom:1px solid #e6e4de;background:#fbfaf8}
+td{padding:7px 8px;border-bottom:1px solid #f2f0eb;vertical-align:top}
+tr:last-child td{border-bottom:none}
+.mono{font-family:ui-monospace,Consolas,monospace;font-size:12.5px}
+.note{background:#f7f6f3;border-left:3px solid #c9c6bd;padding:11px 14px;border-radius:0 8px 8px 0;font-size:13px;color:#4a4a46;margin:12px 0}
+.warn{background:#FAEEDA;border-left:3px solid #B5750F;padding:11px 14px;border-radius:0 8px 8px 0;font-size:13px;color:#6b4a06;margin:12px 0}
+.danger{background:#FCEBEB;border-left:3px solid #B02A2A;padding:11px 14px;border-radius:0 8px 8px 0;font-size:13px;color:#8a1f1f;margin:12px 0}
+.ok{background:#EAF3DE;border-left:3px solid #4A7A19;padding:11px 14px;border-radius:0 8px 8px 0;font-size:13px;color:#3a5c10;margin:12px 0}
+.toc{background:#fff;border:1px solid #e6e4de;border-radius:12px;padding:16px 20px;margin-bottom:22px}
+.toc a{color:#2c5d8f;text-decoration:none;font-size:13.5px}
+.toc a:hover{text-decoration:underline}
+.toc ol{margin:6px 0;padding-left:20px}
+.toc li{margin:3px 0}
+.pill{display:inline-block;font-size:11.5px;padding:1px 8px;border-radius:999px;background:#eeece6;color:#4a4a46;margin-right:4px}
+.step{background:#fff;border:1px solid #e6e4de;border-radius:10px;padding:12px 16px;margin:10px 0}
+.step .n{display:inline-block;width:20px;height:20px;line-height:20px;text-align:center;border-radius:50%;background:#2c5d8f;color:#fff;font-size:12px;margin-right:7px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:700px){.two{grid-template-columns:1fr}}
+.tag{font-size:11.5px;padding:1px 7px;border-radius:4px;background:#eeece6;color:#5a5a55}
+footer{color:#8a8880;font-size:12px;text-align:center;margin-top:40px;line-height:1.8}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>疑难排查手册</h1>
+<div class="sub">过热 · 蓝屏 · 睡眠唤醒 —— 三类「现场不留痕」故障的取证与处置 ｜ 配合 DiagKit 体检报告使用</div>
+
+<div class="card">
+<p style="margin-top:0"><strong>为什么这三类问题难查？</strong>因为它们有个共同特征：<strong>故障现场不留痕</strong>。机器烫的时候用户不会去量温度；蓝屏瞬间黑掉，用户只记得「它就黑了」；睡眠失败更是完全静默，用户描述成「开盖没反应」。等运维到现场时，一切指标都恢复了正常。</p>
+<p style="margin-bottom:0">所以这套手册的核心思路是：<strong>不要依赖用户描述，依赖系统自己留下的记录</strong>。温度有传感器历史、蓝屏有转储文件、睡眠失败有事件编号链条。把这些证据固定下来，问题就从「玄学」变成「对表」。</p>
+</div>
+
+<div class="toc">
+<strong style="font-size:13.5px">目录</strong>
+<ol>
+<li><a href="#p0">通用原则：证据优先级与取证顺序</a></li>
+<li><a href="#p1">过热与散热</a></li>
+<li><a href="#p2">蓝屏</a></li>
+<li><a href="#p3">睡眠 / 休眠 / 唤醒</a></li>
+<li><a href="#p4">设备与驱动异常</a></li>
+<li><a href="#p5">命令速查总表</a></li>
+<li><a href="#p6">30 分钟处置流程模板</a></li>
+</ol>
+</div>
+
+<h2 id="p0">一、通用原则：证据优先级与取证顺序</h2>
+
+<div class="card">
+<h3 style="margin-top:0">证据的优先级</h3>
+<p>现场证据的可信度是有等级的。同样一件事，<strong>转储文件 > 事件日志 > 计数器采样 > 用户描述</strong>。用户说「经常蓝屏」，可能只是一次黑屏；事件日志写着的 BugCheck 1001 才是真的蓝屏；转储文件里的蓝屏代码则能直接告诉你是哪个驱动。</p>
+
+<table>
+<thead><tr><th style="width:120px">证据类型</th><th style="width:90px">可信度</th><th>说明</th></tr></thead>
+<tbody>
+<tr><td>崩溃转储文件</td><td><span class="tag">最高</span></td><td>内存快照，含蓝屏代码、参数、加载的驱动、崩溃栈。是唯一能直接定位责任驱动的证据</td></tr>
+<tr><td>事件日志</td><td><span class="tag">高</span></td><td>系统自己写的时间戳记录。有编号含义明确（如 41=非正常关机），能看到序列和频率</td></tr>
+<tr><td>性能计数器 / WMI</td><td><span class="tag">中</span></td><td>实时值，只有采样那一刻的真相。适合看「此刻」，不适合看「历史」</td></tr>
+<tr><td>用户描述</td><td><span class="tag">低</span></td><td>用于确定排查方向，不能作为结论依据。「卡」可能是 CPU、可能是 IO、可能是风扇堵了</td></tr>
+</tbody>
+</table>
+
+<h3>取证顺序（固定动作，不要跳步）</h3>
+<div class="step"><span class="n">1</span><strong>固定现场</strong>：先跑一次 DiagKit，把所有可采集的历史证据抓下来存成 HTML + JSON。这一步只读，零风险，且必须在做任何「修复尝试」之前完成 —— 否则证据会被覆盖（比如重启会清掉部分计数器、关掉快速启动会改变电源事件链）。</div>
+<div class="step"><span class="n">2</span><strong>对齐时间轴</strong>：把故障时间点和「最近变更」对齐 —— 驱动更新、补丁安装、BIOS 升级、加装硬件。这一条能解决大部分疑难问题，因为绝大多数故障都是「变更」引入的。</div>
+<div class="step"><span class="n">3</span><strong>分类而非逐个解决</strong>：先判断是「全同类机器都这样」还是「只有这一台」。前者是配置/固件/型号问题（改镜像、报厂商），后者是单机问题（换件、重装驱动）。这个判断能省掉大量无用功。</div>
+<div class="step"><span class="n">4</span><strong>一次只改一个变量</strong>：改完必须有可观察的验证窗口。同时改三处，成功了也不知道是哪一处起的作用，下次还会踩。</div>
+</div>
+
+<h2 id="p1">二、过热与散热</h2>
+
+<div class="card">
+<h3 style="margin-top:0">先分清是「真过热」还是「假过热」</h3>
+<p>很多人看到风扇响就判定过热，其实不然。降频有两条完全无关的路径，处置手段完全相反：</p>
+<table>
+<thead><tr><th style="width:130px">类型</th><th>判定依据</th><th style="width:200px">处置方向</th></tr></thead>
+<tbody>
+<tr><td><strong>真过热</strong></td><td>温度峰值 ≥ 85°C，且同时出现固件限速事件（37/38/39 号）</td><td>物理散热：清灰、换硅脂、查风扇、改善风道</td></tr>
+<tr><td><strong>假过热</strong><br><span class="tag">更容易被误判</span></td><td>温度不高（&lt; 70°C）但仍有大量固件限速事件</td><td>不是散热问题。查 <strong>电源适配器功率</strong>、BIOS 功耗墙、电池健康 —— 供电不足会直接触发降频</td></tr>
+<tr><td><strong>策略性降频</strong></td><td>散热策略为「被动」</td><td>系统设置：改成主动即可。属用户/策略层面，不是硬件故障</td></tr>
+</tbody>
+</table>
+
+<div class="note"><strong>为什么「空闲时主频只有 30%」不是故障？</strong>现代 CPU 空闲时主动降频省电是设计行为，<code>CurrentClockSpeed</code> 读到 800MHz 完全正常。只有<strong>在高负载下仍然低于标称频率</strong>，并且伴随 37/38/39 号事件，才构成降频判定。DiagKit 的报告会同时给出「当前主频占比」和「固件限速事件次数」，就是为了区分这两种情况。</div>
+
+<h3>读取温度（分三种情况）</h3>
+<pre># 方式一：ACPI 热区（最通用，部分品牌机不暴露）
+Get-CimInstance -Namespace root\WMI -ClassName MSAcpi_ThermalZoneTemperature |
+  ForEach-Object { "{0}  {1} °C" -f $_.InstanceName, [math]::Round($_.CurrentTemperature/10-273.15,1) }
+
+# 方式二：性能计数器热区（部分机型只在这里有）
+Get-CimInstance Win32_PerfFormattedData_Counters_ThermalZoneInformation |
+  ForEach-Object { "{0}  {1} °C" -f $_.Name, [math]::Round($_.HighPrecisionTemperature/10-273.15,1) }
+
+# 方式三：都读不到 —— 该机型未向系统暴露传感器，属正常现象
+# 改用厂商工具（华为电脑管家 / 联想电脑管家 / MyASUS 等）或进 BIOS 查看</pre>
+
+<div class="warn"><strong>读不到温度不等于没问题。</strong>此时改用间接判据：<strong>固件限速事件 + 当前主频占比</strong>。这两项任何机器都能取到，且足以判定是否发生降频。</div>
+
+<h3>固件限速事件（关键证据）</h3>
+<pre># 37 = 处理器速度被固件限制（热或供电）  38 = 限制原因变化  39 = 限制解除
+Get-WinEvent -FilterHashtable @{
+  LogName='System'; ProviderName='Microsoft-Windows-Kernel-Processor-Power'; Id=37,38,39
+} -MaxEvents 50 -ErrorAction SilentlyContinue |
+  Select-Object TimeCreated, Id, @{n='Msg';e={($_.Message -split "`n")[0]}} | Format-Table -AutoSize</pre>
+
+<table>
+<thead><tr><th style="width:70px">事件</th><th>含义</th><th>说明</th></tr></thead>
+<tbody>
+<tr><td class="mono">37</td><td>处理器速度被系统固件限制</td><td>开始降频。消息里会带持续时间与处理器编号</td></tr>
+<tr><td class="mono">38</td><td>限制原因发生变化</td><td>比如从「热」变成「外部电源限制」——<strong>这条能帮你区分是散热还是供电</strong></td></tr>
+<tr><td class="mono">39</td><td>限制已解除</td><td>恢复正常频率</td></tr>
+</tbody>
+</table>
+
+<h3>散热策略与功耗设置</h3>
+<pre># 查看当前散热策略（0=被动优先降频，1=主动优先加速风扇）
+powercfg /q SCHEME_CURRENT SUB_PROCESSOR 94D3A615-A899-4AC5-AE2B-E4D8F634367F
+
+# 改为「主动」（风扇优先）—— 立即可验证，零风险
+powercfg /setacvalueindex SCHEME_CURRENT SUB_PROCESSOR 94D3A615-A899-4AC5-AE2B-E4D8F634367F 1
+powercfg /setdcvalueindex SCHEME_CURRENT SUB_PROCESSOR 94D3A615-A899-4AC5-AE2B-E4D8F634367F 1
+powercfg /setactive SCHEME_CURRENT
+
+# 确认最大处理器状态没有被限制在 99% 以下（有些人为了静音会调）
+powercfg /q SCHEME_CURRENT SUB_PROCESSOR PROCTHROTTLEMAX
+
+# 电池健康报告（含损耗与循环次数，笔记本必看）
+powercfg /batteryreport /output C:\battery-report.html</pre>
+
+<div class="note"><strong>实测经验：</strong>「被动」散热策略在企业统一镜像里出现得比想象中多 —— 部署时为了让机器安静，管理员把散热策略设成被动，结果高负载时机器先降频再考虑加风扇，用户感受就是「越忙越卡」。这类问题改一个设置就能解决，但如果不查散热策略，几乎不可能想到。</div>
+
+<h3>电池老化也会表现成「过热」</h3>
+<p>电池严重老化（损耗 &gt; 40%）时会出现：放电能力不足 → 插拔电源瞬间掉电重启 → 系统为了保护自己限制 CPU 功耗。用户描述往往是「最近又烫又卡还自己重启」。DiagKit 会读取设计容量与满充容量的差值算出损耗百分比，这个值在联想/戴尔的官方工具里也看得到，可以互相印证。</p>
+
+<h3>处置顺序</h3>
+<ol>
+<li><strong>先改设置</strong>：散热策略改主动、确认最大处理器状态 100%（零成本，立即可验证）</li>
+<li><strong>再查供电</strong>：核对电源适配器规格是否与原厂一致（尤其换过适配器的机器）；笔记本查电池损耗</li>
+<li><strong>然后物理散热</strong>：清灰、检查风扇是否转、更换硅脂、确认出风口未被遮挡</li>
+<li><strong>最后查固件</strong>：BIOS 更新往往修正风扇曲线与功耗墙。BIOS 发布已超过 2 年的机型优先做这一步</li>
+<li><strong>仍无解</strong>：送修散热模组（热管老化会明显降低导热效率），或用 <code>powercfg</code> 主动降低最大处理器状态到 90% 作为过渡方案</li>
+</ol>
+</div>
+
+<h2 id="p2">三、蓝屏</h2>
+
+<div class="card">
+<h3 style="margin-top:0">第一步：确认系统到底有没有留下证据</h3>
+<p>没有证据的蓝屏排查基本靠猜。先确认转储功能是开着的：</p>
+<pre># 查看转储配置（CrashDumpEnabled: 0=不记录 1=完全 2=内核 3=小内存转储 7=自动）
+Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\CrashControl' |
+  Select-Object CrashDumpEnabled, MinidumpDir, DumpFile
+
+# 小内存转储（推荐，256KB 足够定位驱动）
+wmic recoveros set DebugInfoType = 3
+
+# 列出已有的转储文件
+Get-ChildItem C:\Windows\Minidump\*.dmp, C:\Windows\MEMORY.DMP -ErrorAction SilentlyContinue |
+  Select-Object FullName, @{n='MB';e={[math]::Round($_.Length/1MB,1)}}, LastWriteTime | Format-Table -AutoSize</pre>
+
+<div class="warn"><strong>如果 Minidump 目录是空的但用户说蓝屏过</strong>，检查三件事：① 转储是否被设置在别的路径；② 是否被清理工具（如某些「优化软件」）删了；③ 是否磁盘空间不足导致写不出来。<strong>先把转储功能打开，再让用户下次蓝屏时保留现场</strong> —— 这是最有效的动作，因为下次蓝屏就有证据了。</div>
+
+<h3>第二步：把三个数据源对齐成时间轴</h3>
+<pre># 蓝屏事件（代码与参数都在消息里）
+Get-WinEvent -FilterHashtable @{LogName='System'; ProviderName='Microsoft-Windows-WER-SystemErrorReporting'; Id=1001} -MaxEvents 20 |
+  Select-Object TimeCreated, Message | Format-List
+
+# 非正常关机（41 号），并取出其中的 BugcheckCode 字段
+Get-WinEvent -FilterHashtable @{LogName='System'; ProviderName='Microsoft-Windows-Kernel-Power'; Id=41} -MaxEvents 20 |
+  ForEach-Object {
+    $x = [xml]$_.ToXml()
+    $bc = ($x.Event.EventData.Data | Where-Object Name -eq 'BugcheckCode').'#text'
+    "{0}  BugcheckCode={1}" -f $_.TimeCreated, $bc
+  }</pre>
+
+<p>DiagKit 已经把这三种记录按时间合并成「崩溃时间轴」输出到报告里。<strong>看时间轴的目的是找规律</strong>，常见三种形态：</p>
+<table>
+<thead><tr><th style="width:170px">时间轴形态</th><th>结论方向</th></tr></thead>
+<tbody>
+<tr><td>崩溃集中出现在某次驱动/补丁更新之后</td><td><strong>该更新就是元凶。</strong>回滚它。这是最常见也最好解决的一类</td></tr>
+<tr><td>崩溃时间随机，但有固定操作触发（插 U 盘、开摄像头、跑虚拟机）</td><td>该设备/软件的驱动有问题，更新或回滚对应驱动</td></tr>
+<tr><td>时间随机，同型号机器多台都发生</td><td>批次性问题：固件/型号缺陷，走厂商支持或统一改镜像</td></tr>
+</tbody>
+</table>
+
+<h3>第三步：读懂蓝屏代码（常见的 20 个）</h3>
+<table>
+<thead><tr><th style="width:110px">代码</th><th>名称与含义</th><th style="width:150px">优先排查</th></tr></thead>
+<tbody>
+<tr><td class="mono">0x0000000A</td><td>IRQL_NOT_LESS_OR_EQUAL —— 驱动访问非法内存</td><td>第三方驱动（杀软、VPN、虚拟网卡）</td></tr>
+<tr><td class="mono">0x0000001A</td><td>MEMORY_MANAGEMENT —— 内存管理异常</td><td>内存条 / 驱动越界写</td></tr>
+<tr><td class="mono">0x0000001E</td><td>KMODE_EXCEPTION_NOT_HANDLED —— 内核异常未处理</td><td>消息里有具体驱动名</td></tr>
+<tr><td class="mono">0x0000003B</td><td>SYSTEM_SERVICE_EXCEPTION —— 系统服务异常</td><td>显卡驱动、杀软驱动最常见</td></tr>
+<tr><td class="mono">0x00000050</td><td>PAGE_FAULT_IN_NONPAGED_AREA —— 无效内存引用</td><td>内存条 / 驱动</td></tr>
+<tr><td class="mono">0x0000007B</td><td>INACCESSIBLE_BOOT_DEVICE —— 启动设备不可访问</td><td>存储驱动、BIOS 模式变更（AHCI→RAID）</td></tr>
+<tr><td class="mono">0x0000007E</td><td>SYSTEM_THREAD_EXCEPTION_NOT_HANDLED</td><td>具体驱动</td></tr>
+<tr><td class="mono">0x0000007F</td><td>UNEXPECTED_KERNEL_MODE_TRAP —— 意外内核陷阱</td><td>超频、内存不稳、供电不足</td></tr>
+<tr><td class="mono">0x0000009F</td><td><strong>DRIVER_POWER_STATE_FAILURE</strong> —— 驱动电源状态失败</td><td><strong>睡眠/休眠问题的高发代码</strong>，与唤醒失败一起看</td></tr>
+<tr><td class="mono">0x000000C2</td><td>BAD_POOL_CALLER —— 内存池使用错误</td><td>驱动缺陷</td></tr>
+<tr><td class="mono">0x000000C4 / C5</td><td>驱动校验器违规 / 驱动破坏内存池</td><td>运行过 verifier 时指向明确</td></tr>
+<tr><td class="mono">0x000000D1</td><td>DRIVER_IRQL_NOT_LESS_OR_EQUAL</td><td>驱动在过高 IRQL 访问分页内存</td></tr>
+<tr><td class="mono">0x000000EA</td><td>THREAD_STUCK_IN_DEVICE_DRIVER —— 显卡驱动卡死</td><td>显卡驱动</td></tr>
+<tr><td class="mono">0x000000EF</td><td>CRITICAL_PROCESS_DIED —— 关键系统进程终止</td><td>系统文件损坏、杀软误杀</td></tr>
+<tr><td class="mono">0x000000F4</td><td>CRITICAL_OBJECT_TERMINATION</td><td>存储子系统（SSD 固件、线缆、接口）</td></tr>
+<tr><td class="mono">0x00000101</td><td>CLOCK_WATCHDOG_TIMEOUT —— 处理器时钟看门狗超时</td><td>超频、供电、虚拟化</td></tr>
+<tr><td class="mono">0x00000109</td><td>CRITICAL_STRUCTURE_CORRUPTION</td><td>安全软件与内核结构冲突</td></tr>
+<tr><td class="mono">0x00000116 / 117</td><td>VIDEO_TDR_FAILURE —— 显卡驱动超时恢复失败</td><td>显卡驱动版本、显卡硬件</td></tr>
+<tr><td class="mono">0x00000124</td><td><strong>WHEA_UNCORRECTABLE_ERROR</strong> —— 硬件不可纠正错误</td><td><strong>硬件问题</strong>：CPU/内存/主板/供电</td></tr>
+<tr><td class="mono">0x00000133</td><td>DPC_WATCHDOG_VIOLATION —— DPC 看门狗超时</td><td><strong>SSD 固件</strong>、存储驱动高发</td></tr>
+<tr><td class="mono">0x00000154</td><td>UNEXPECTED_STORE_EXCEPTION —— 存储堆栈异常</td><td>SSD 固件 / 存储驱动</td></tr>
+</tbody>
+</table>
+
+<div class="danger"><strong>看见 0x00000124 (WHEA) 就别在软件层折腾了。</strong>这是 CPU 硬件层报告的不可纠正错误，意味着内存/CPU/主板/供电出了问题。先跑内存诊断（<code>mdsched.exe</code>）与厂商硬件自检，检查内存条是否插紧，必要时逐条替换内存排查。<strong>工具报告里的 WHEA 事件计数就是这类问题的直接证据。</strong></div>
+
+<div class="warn"><strong>看见 0x00000133 / 0x00000154 优先怀疑固态硬盘。</strong>这两个代码大量出现在 SSD 固件缺陷上。检查硬盘厂商是否有固件更新工具，同时备份数据 —— 这类问题有时是硬盘故障的前兆。</div>
+
+<h3>第四步：拿到确定的答案（WinDbg）</h3>
+<p>DiagKit 的「嫌疑驱动」是按频次启发式推出来的线索。要确定性结论，用 WinDbg 分析转储：</p>
+<pre># 安装（联网机器）
+winget install Microsoft.WinDbg
+
+# 打开转储文件后，在命令窗口执行
+!analyze -v</pre>
+<p>输出里重点看这几个字段：</p>
+<table>
+<thead><tr><th style="width:200px">字段</th><th>含义</th></tr></thead>
+<tbody>
+<tr><td class="mono">MODULE_NAME</td><td><strong>责任模块</strong>。如果是 nt / ntoskrnl，说明是系统内核而非第三方驱动，往硬件方向查</td></tr>
+<tr><td class="mono">IMAGE_NAME</td><td>责任模块文件名，配合 <code>lmvm 模块名</code> 查看版本与厂商</td></tr>
+<tr><td class="mono">BUGCHECK_CODE</td><td>蓝屏代码，与上表对照</td></tr>
+<tr><td class="mono">PROCESS_NAME</td><td>崩溃时正在运行的进程，能提示触发场景</td></tr>
+<tr><td class="mono">FAILURE_BUCKET_ID</td><td>微软的故障归类 ID，可直接拿去搜索已知问题</td></tr>
+</tbody>
+</table>
+<div class="note"><strong>离线环境怎么办？</strong>符号文件需要联网下载。做法是：在内网一台能联网的机器上先用 WinDbg 打开同一个转储（或预先执行 <code>.symfix; .reload</code> 缓存符号），把 <code>C:\Symbols</code> 目录整体拷到离线机器上，在 WinDbg 里设置符号路径为本地目录即可。<br>或者更简单 —— <strong>把转储文件拷到联网机器上分析</strong>（转储里可能含内存中的敏感数据，走审批流程）。</div>
+
+<h3>驱动校验器：最后手段，且有风险</h3>
+<pre>verifier /standard /all        # 启用标准校验
+verifier /querysettings        # 查看当前设置
+verifier /reset                # ！排查结束务必执行，否则机器会一直变慢或无法启动</pre>
+<div class="danger"><strong>启用校验器可能导致机器无法启动。</strong>务必先创建系统还原点，并准备好进安全模式执行 <code>verifier /reset</code> 的路径。仅在前述手段都无效、且能接受停机时使用。</div>
+
+<h3>处置顺序</h3>
+<ol>
+<li><strong>确认转储功能开着</strong>，并保留现有转储文件（这是最宝贵的证据，别删）</li>
+<li><strong>对齐时间轴</strong>：崩溃时间 vs 驱动更新 / 补丁时间。若吻合，回滚该更新 —— 这一步能解决大半问题</li>
+<li><strong>看代码定方向</strong>：0x124 走硬件；0x133/0x154 查 SSD；0x116 查显卡；0x9F 查睡眠相关驱动</li>
+<li><strong>更新/回滚嫌疑驱动</strong>：尤其显卡、网卡、无线网卡、蓝牙、杀软、VPN 客户端</li>
+<li><strong>检查存储与内存</strong>：SSD 固件更新、<code>chkdsk</code>、<code>mdsched.exe</code></li>
+<li><strong>Windows 快速修复</strong>：<code>sfc /scannow</code> → <code>DISM /Online /Cleanup-Image /RestoreHealth</code></li>
+<li><strong>仍反复蓝屏</strong>：WinDbg 出结论后按结论处理；确属硬件则走送修</li>
+</ol>
+</div>
+
+<h2 id="p3">四、睡眠 / 休眠 / 唤醒</h2>
+
+<div class="card">
+<h3 style="margin-top:0">先理解事件链，才能对症下药</h3>
+<p>「睡不醒」听起来是一件事，其实是<strong>四种完全不同</strong>的故障。系统用不同的事件编号把它们区分开了：</p>
+<table>
+<thead><tr><th style="width:70px">事件</th><th style="width:200px">含义</th><th>说明</th></tr></thead>
+<tbody>
+<tr><td class="mono">42</td><td>系统进入睡眠状态</td><td>睡眠流程的起点</td></tr>
+<tr><td class="mono">107</td><td>系统已从睡眠状态恢复</td><td>正常的终点。有 42 有 107 = 这条链路是好的</td></tr>
+<tr><td class="mono">41</td><td>系统在未正常关机的情况下重启</td><td><strong>关键分歧点</strong>：带 BugcheckCode = 蓝屏后自动重启；不带 = 真的掉电</td></tr>
+<tr><td class="mono">130-135</td><td>系统固件从睡眠/休眠状态恢复失败</td><td><strong>「睡不醒」最直接的证据。</strong>指向 BIOS/固件与驱动，不是软件设置问题</td></tr>
+<tr><td class="mono">6008</td><td>上次关机是意外的</td><td>辅助证据，粒度较粗</td></tr>
+<tr><td class="mono">1<span style="font-size:11px">(Power-Troubleshooter)</span></td><td>睡眠/唤醒时间与唤醒源</td><td>用来查「谁把它唤醒了」</td></tr>
+</tbody>
+</table>
+
+<h4>三条判定规则（DiagKit 就是按这个逻辑写的）</h4>
+<pre>42 之后有 107            → 正常睡眠唤醒
+42 之后出现 41（无代码） → 睡眠中掉电，唤醒失败
+42 之后出现 41（带代码） → 睡眠中蓝屏重启，按蓝屏流程排查
+出现 130-135             → 固件恢复失败，病根在 BIOS 或驱动</pre>
+
+<h3>四种故障，对号入座</h3>
+
+<h4>① 睡不下去（设置了睡眠但从不睡）</h4>
+<pre># 查看谁在阻止系统睡眠 —— 最常见的原因是播放器、下载器、远程控制软件
+powercfg /requests</pre>
+<p>输出里会列出 <code>[PROCESS]</code> <code>[DRIVER]</code> <code>[SERVICE]</code> 三类请求。<strong>注意：这是设计行为不是故障</strong> —— 比如正在放视频时系统本来就不该睡。只有当用户明确设了「30 分钟后睡眠」却整夜没睡时，才需要处理：</p>
+<pre># 忽略某个进程的电源请求（谨慎使用，属覆盖系统保护机制）
+powercfg /requestsoverride PROCESS "某程序.exe" System
+
+# 查看已有的覆盖规则
+powercfg /requestsoverride
+
+# 清除全部覆盖
+powercfg /requestsoverride PROCESS "某程序.exe"</pre>
+
+<h4>② 睡不醒（合盖后无响应、需要长按电源键）</h4>
+<p>这是<strong>最典型也是最有解</strong>的一类。处置顺序固定，按顺序做即可：</p>
+<div class="step"><span class="n">1</span><strong>关闭快速启动</strong>（零成本、立即可验证）<br><span style="font-size:12.5px;color:#5a5a55">控制面板 → 电源选项 → 选择电源按钮的功能 → 更改当前不可用的设置 → 取消「启用快速启动」。<br>或用命令：<code>Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Power' HiberbootEnabled 0</code></span></div>
+<div class="step"><span class="n">2</span><strong>更新 BIOS / 固件</strong><br><span style="font-size:12.5px;color:#5a5a55">快速启动和 S3/S4 恢复都依赖固件实现，厂商修复这类缺陷的主要手段就是 BIOS 更新。<strong>BIOS 已发布超过 2 年的机型优先做这一步</strong>（DiagKit 报告里会直接给出 BIOS 发布年份）。</span></div>
+<div class="step"><span class="n">3</span><strong>更新显卡与存储驱动</strong><br><span style="font-size:12.5px;color:#5a5a55">0x9F 这类蓝屏代码（DRIVER_POWER_STATE_FAILURE）多数由显卡、无线网卡、USB 控制器驱动在电源状态切换时处理不当引起。</span></div>
+<div class="step"><span class="n">4</span><strong>关掉设备的唤醒权限</strong>（如果问题是「睡了自己醒」）<br><span style="font-size:12.5px;color:#5a5a55"><code>powercfg /devicequery wake_armed</code> 列出允许唤醒的设备；<code>powercfg /devicedisablewake "设备名"</code> 取消。</span></div>
+<div class="step"><span class="n">5</span><strong>仍失败：改行为</strong><br><span style="font-size:12.5px;color:#5a5a55">在固件缺陷无法修复的情况下（老旧机型、厂商已停止支持），改用「仅睡眠」或直接关机，避开修复不了的代码路径。这是务实的工程决定，不算妥协。</span></div>
+
+<div class="ok"><strong>为什么关闭快速启动是第一优先？</strong>因为它<strong>同时是成本最低和收益最高的一步</strong>：不花钱、不改硬件、可立即验证、出问题可立即改回。而且在企业环境里，「关掉快速启动」本来就是常见的最佳实践 —— 它换取的是更可预测的关机/启动行为，代价只是每次开机慢几秒。</div>
+
+<h4>③ 无人操作却自动唤醒</h4>
+<pre>powercfg /lastwake                              # 上次是谁唤醒的
+powercfg /devicequery wake_armed                # 允许唤醒的设备清单
+powercfg /devicedisablewake "Intel(R) Ethernet Connection"   # 取消某个设备的唤醒权限</pre>
+<p>最常见的三个元凶：<strong>网卡</strong>（唤醒魔包，常由 IT 的远程管理软件引起）、<strong>USB 键鼠</strong>（桌面轻微震动）、<strong>计划任务</strong>（Windows 维护任务默认允许唤醒）。计划任务的唤醒权限在任务的「条件」选项卡里可关。</p>
+
+<h4>④ 唤醒后设备消失或功能异常</h4>
+<p>表现为：唤醒后没声音、没网络、指纹失效、USB 设备不识别。这属于<strong>驱动在电源状态切换时初始化失败</strong>，特征是设备管理器里出现错误码。</p>
+<pre># 列出所有异常设备及其错误码
+Get-PnpDevice -Status Error | Select-Object FriendlyName, Class, InstanceId | Format-Table -AutoSize
+Get-CimInstance Win32_PnPEntity -Filter 'ConfigManagerErrorCode <> 0' |
+  Select-Object Name, PNPClass, ConfigManagerErrorCode</pre>
+<table>
+<thead><tr><th style="width:70px">错误码</th><th>含义</th></tr></thead>
+<tbody>
+<tr><td class="mono">10</td><td>设备无法启动</td></tr>
+<tr><td class="mono">28</td><td>驱动程序未安装</td></tr>
+<tr><td class="mono">31</td><td>无法加载该设备所需的驱动程序</td></tr>
+<tr><td class="mono">43</td><td><strong>驱动程序已报告设备失败，设备已被停止</strong> —— 唤醒后设备失效的典型表现</td></tr>
+<tr><td class="mono">52</td><td>无法验证驱动程序的数字签名（企业环境常见，与安全策略相关）</td></tr>
+</tbody>
+</table>
+<p>处置：找到该设备 → 设备管理器 → 属性 → 驱动程序 → <strong>卸载设备（勾选删除驱动软件）→ 重启 → 让它重新识别</strong>。若反复出现，去厂商官网装对应型号的最新驱动，而不是用 Windows 自动匹配的通用驱动。</p>
+
+<h3>查看睡眠能力：确认机器到底支持什么</h3>
+<pre>powercfg /a</pre>
+<div class="warn"><strong>看这个输出有个坑：</strong>它会分「此系统上有以下睡眠状态」和「此系统上没有以下睡眠状态」两段，<strong>不可用的那一段里同样会出现 (S0)、(S3) 字样</strong>。必须分段看，否则会把「不支持 S0 新式待机」误读成「支持」。DiagKit 已按分节解析，报告中会分别列出「可用」与「不可用」及其原因。</div>
+<p>几个常见且有用的解读：</p>
+<table>
+<thead><tr><th style="width:250px">输出内容</th><th>含义与处置</th></tr></thead>
+<tbody>
+<tr><td>「待机 (S3)」在<strong>可用</strong>段</td><td>传统睡眠可用，兼容性最好</td></tr>
+<tr><td>「待机(S0 低电量待机)」在<strong>可用</strong>段</td><td>新式待机（Modern Standby）。唤醒快但问题更多，且唤醒失败时通常不留操作日志</td></tr>
+<tr><td>「混合睡眠」不可用，原因是<strong>虚拟机监控程序不支持</strong></td><td>说明这台机器开了 Hyper-V / WSL2 / 内核隔离（VBS）。这是正常现象，但它也意味着部分电源状态不可用，排查睡眠问题时要考虑这层</td></tr>
+<tr><td>「快速启动」不可用，原因是<strong>当前系统策略禁用此动作</strong></td><td>已被组策略或企业配置关闭。对企业环境而言这是好事 —— 少了快速启动这个故障源</td></tr>
+<tr><td>「休眠」不可用</td><td><code>powercfg /hibernate on</code> 可重新启用（会占用磁盘空间，大小与内存相关）</td></tr>
+</tbody>
+</table>
+
+<h3>进阶：生成睡眠研究报告</h3>
+<pre># 新式待机（S0）机器：生成详细睡眠研究报告
+powercfg /sleepstudy /output C:\sleepstudy.html
+
+# 传统机器：生成系统电源报告
+powercfg /systempowerreport /output C:\power-report.html
+
+# 能耗审计（60 秒，管理员）
+powercfg /energy /duration 60 /output C:\energy.html</pre>
+<p><code>/sleepstudy</code> 输出的报告里会统计「每次睡眠的耗电、唤醒原因、系统处于什么状态」，是排查新式待机耗电异常和唤醒失败最有力的工具。<strong>它需要管理员权限，且要求机器支持 S0 待机。</strong></p>
+</div>
+
+<h2 id="p4">五、设备与驱动异常</h2>
+
+<div class="card">
+<h3 style="margin-top:0">「最近变更」是最有价值的一条线索</h3>
+<p>绝大多数疑难故障都是变更引入的。所以排查时<strong>先把最近装了什么列出来</strong>：</p>
+<pre># 近 30 天更新的驱动
+Get-CimInstance Win32_PnPSignedDriver |
+  Where-Object { $_.DriverDate -and [datetime]$_.DriverDate -gt (Get-Date).AddDays(-30) } |
+  Sort-Object DriverDate -Descending |
+  Select-Object @{n='日期';e={([datetime]$_.DriverDate).ToString('yyyy-MM-dd')}}, DeviceName, DriverVersion, DriverProviderName |
+  Format-Table -AutoSize
+
+# 驱动包清单（用 pnputil 看更准，含第三方驱动）
+pnputil /enum-drivers
+
+# 已安装的补丁
+Get-HotFix | Sort-Object InstalledOn -Descending | Select-Object -First 10
+
+# 系统整体更新时间
+(Get-CimInstance Win32_OperatingSystem).InstallDate
+(Get-CimInstance Win32_BIOS).ReleaseDate</pre>
+
+<div class="note"><strong>实操技巧：</strong>把上面的时间点与「故障开始出现的时间」对齐。用户在报障时往往能说个大概（「大概上周开始」），这就足够定位了。这也是 DiagKit 报告里专门列「近 14 天驱动变更」的原因 —— 不需要用户说得准，只要在窗口内就能对上。</div>
+
+<h3>回滚驱动的正确姿势</h3>
+<ol>
+<li>设备管理器 → 找到设备 → 属性 → <strong>驱动程序</strong> 选项卡</li>
+<li>如果更新过驱动，这里有「<strong>回退驱动程序</strong>」按钮（灰色说明系统没保留旧版本）</li>
+<li>没有旧版本时：去厂商官网下载指定历史版本，手动安装（选「从计算机的可用驱动程序列表中选取」）</li>
+<li>装完确认版本号正确：设备管理器 → 驱动 → 驱动程序详细信息</li>
+</ol>
+
+<h3>硬件层面的快速自检</h3>
+<table>
+<thead><tr><th style="width:150px">检查项</th><th>方法</th></tr></thead>
+<tbody>
+<tr><td>内存</td><td><code>mdsched.exe</code>（Windows 内存诊断）。单条排查最有效：只插一条跑，逐条换</td></tr>
+<tr><td>硬盘</td><td><code>chkdsk C: /scan</code>；SSD 用厂商工具查 SMART 与固件版本</td></tr>
+<tr><td>系统文件</td><td><code>sfc /scannow</code> → <code>DISM /Online /Cleanup-Image /RestoreHealth</code></td></tr>
+<tr><td>电池</td><td><code>powercfg /batteryreport</code>，看设计容量 vs 满充容量</td></tr>
+<tr><td>温度</td><td>见本章第一节。物理判断：出风口是否有热风、风扇是否转</td></tr>
+<tr><td>硬件错误日志</td><td>事件查看器筛选 <code>Microsoft-Windows-WHEA-Logger</code> —— <strong>有记录就是硬件层报错</strong></td></tr>
+</tbody>
+</table>
+</div>
+
+<h2 id="p5">六、命令速查总表</h2>
+
+<div class="card">
+<h3 style="margin-top:0">电源与睡眠</h3>
+<table>
+<thead><tr><th style="width:330px">命令</th><th>用途</th></tr></thead>
+<tbody>
+<tr><td class="mono">powercfg /a</td><td>查看支持的睡眠状态（注意分「可用/不可用」两段看）</td></tr>
+<tr><td class="mono">powercfg /lastwake</td><td>上次唤醒源</td></tr>
+<tr><td class="mono">powercfg /devicequery wake_armed</td><td>允许唤醒系统的设备清单</td></tr>
+<tr><td class="mono">powercfg /devicedisablewake "设备名"</td><td>取消某设备的唤醒权限</td></tr>
+<tr><td class="mono">powercfg /requests</td><td>谁在阻止系统睡眠</td></tr>
+<tr><td class="mono">powercfg /requestsoverride</td><td>管理电源请求覆盖规则</td></tr>
+<tr><td class="mono">powercfg /sleepstudy</td><td>睡眠研究报告（S0 机器，管理员）</td></tr>
+<tr><td class="mono">powercfg /systempowerreport</td><td>系统电源报告</td></tr>
+<tr><td class="mono">powercfg /batteryreport</td><td>电池健康报告（损耗、循环、续航）</td></tr>
+<tr><td class="mono">powercfg /energy /duration 60</td><td>能耗审计报告</td></tr>
+<tr><td class="mono">powercfg /hibernate on|off</td><td>启用/禁用休眠（连带影响快速启动）</td></tr>
+<tr><td class="mono">powercfg /setacvalueindex / setactive</td><td>修改电源方案设置（如散热策略）</td></tr>
+</tbody>
+</table>
+
+<h3>温度、性能与降频</h3>
+<table>
+<thead><tr><th style="width:330px">命令</th><th>用途</th></tr></thead>
+<tbody>
+<tr><td class="mono">Get-CimInstance -Namespace root\WMI MSAcpi_ThermalZoneTemperature</td><td>ACPI 温度（部分机型不支持）</td></tr>
+<tr><td class="mono">Get-CimInstance Win32_PerfFormattedData_Counters_ThermalZoneInformation</td><td>候选温度源</td></tr>
+<tr><td class="mono">Get-CimInstance Win32_Processor | select CurrentClockSpeed,MaxClockSpeed</td><td>当前主频与标称主频</td></tr>
+<tr><td class="mono">Get-WinEvent -FilterHashtable @{LogName='System';ProviderName='Microsoft-Windows-Kernel-Processor-Power';Id=37,38,39}</td><td><strong>固件降频事件（关键证据）</strong></td></tr>
+<tr><td class="mono">powercfg /q SCHEME_CURRENT SUB_PROCESSOR</td><td>处理器与散热相关设置</td></tr>
+</tbody>
+</table>
+
+<h3>蓝屏与硬件错误</h3>
+<table>
+<thead><tr><th style="width:330px">命令</th><th>用途</th></tr></thead>
+<tbody>
+<tr><td class="mono">Get-ChildItem C:\Windows\Minidump</td><td>列出小内存转储</td></tr>
+<tr><td class="mono">Get-ChildItem C:\Windows\LiveKernelReports -Recurse</td><td>未导致蓝屏的内核报告（含显卡 TDR、WHEA）</td></tr>
+<tr><td class="mono">Get-WinEvent … WER-SystemErrorReporting … Id=1001</td><td>蓝屏事件（含代码与参数）</td></tr>
+<tr><td class="mono">Get-WinEvent … Kernel-Power … Id=41</td><td>非正常关机（带不带 BugcheckCode 含义不同）</td></tr>
+<tr><td class="mono">Get-WinEvent … WHEA-Logger</td><td><strong>硬件错误日志，有记录就是硬件问题</strong></td></tr>
+<tr><td class="mono">Get-WinEvent … Display … Id=4101</td><td>显卡驱动超时（TDR）</td></tr>
+<tr><td class="mono">!analyze -v（WinDbg）</td><td>转储分析的确定性结论</td></tr>
+<tr><td class="mono">verifier /standard /all ； verifier /reset</td><td>驱动校验器（有风险，先建还原点）</td></tr>
+</tbody>
+</table>
+
+<h3>设备与驱动</h3>
+<table>
+<thead><tr><th style="width:330px">命令</th><th>用途</th></tr></thead>
+<tbody>
+<tr><td class="mono">Get-PnpDevice -Status Error</td><td>异常设备清单</td></tr>
+<tr><td class="mono">Get-CimInstance Win32_PnPEntity -Filter 'ConfigManagerErrorCode &lt;&gt; 0'</td><td>异常设备 + 错误码</td></tr>
+<tr><td class="mono">Get-CimInstance Win32_PnPSignedDriver</td><td>驱动版本与日期</td></tr>
+<tr><td class="mono">pnputil /enum-drivers</td><td>已安装的驱动包</td></tr>
+<tr><td class="mono">pnputil /enum-devices /problem</td><td>有问题的设备</td></tr>
+<tr><td class="mono">Get-HotFix | Sort InstalledOn -Desc</td><td>最近安装的补丁</td></tr>
+<tr><td class="mono">Get-CimInstance Win32_BIOS</td><td>BIOS 版本与发布日期</td></tr>
+</tbody>
+</table>
+
+<h3>健康自检</h3>
+<table>
+<thead><tr><th style="width:330px">命令</th><th>用途</th></tr></thead>
+<tbody>
+<tr><td class="mono">mdsched.exe</td><td>Windows 内存诊断</td></tr>
+<tr><td class="mono">chkdsk C: /scan</td><td>磁盘检查（在线，不锁盘）</td></tr>
+<tr><td class="mono">sfc /scannow</td><td>系统文件完整性</td></tr>
+<tr><td class="mono">DISM /Online /Cleanup-Image /RestoreHealth</td><td>组件存储修复</td></tr>
+<tr><td class="mono">Get-PhysicalDisk | select FriendlyName,HealthStatus</td><td>硬盘健康状态</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2 id="p6">七、30 分钟处置流程模板</h2>
+
+<div class="card">
+<p>现场时间有限时，按这个顺序走。每一步都有明确的产出，不会空转到头晕。</p>
+
+<div class="step"><span class="n">1</span><strong>采证（3 分钟）</strong> —— 以管理员身份跑 DiagKit，拿到 HTML 报告 + JSON。<br><span style="font-size:12.5px;color:#5a5a55">产出：一份带时间戳的现场快照。这一步不做任何修改。</span></div>
+
+<div class="step"><span class="n">2</span><strong>读结论（2 分钟）</strong> —— 看报告开头的「总体判定」，再看「疑难专项指标」六张卡。<br><span style="font-size:12.5px;color:#5a5a55">产出：确定主攻方向（是过热、蓝屏、还是唤醒）。别急着看几十张明细表。</span></div>
+
+<div class="step"><span class="n">3</span><strong>对齐时间（5 分钟）</strong> —— 把故障开始时间与「近 14 天驱动变更」「最近补丁」「BIOS 年龄」对照。<br><span style="font-size:12.5px;color:#5a5a55">产出：一个或几个「最近变更」嫌疑人。<strong>这一步的命中率最高。</strong></span></div>
+
+<div class="step"><span class="n">4</span><strong>零成本验证（5 分钟）</strong> —— 先做不花钱、不改硬件、可立即回退的动作：<br>
+&nbsp;&nbsp;• 蓝屏/唤醒问题 → 关快速启动<br>
+&nbsp;&nbsp;• 过热 → 散热策略改主动<br>
+&nbsp;&nbsp;• 设备异常 → 卸载设备后重启重新识别<br>
+<span style="font-size:12.5px;color:#5a5a55">产出：要么当场解决，要么排除了一个可能。两种都是有效进展。</span></div>
+
+<div class="step"><span class="n">5</span><strong>定性判断（5 分钟）</strong> —— 判断是「单机问题」还是「批次问题」。<br><span style="font-size:12.5px;color:#5a5a55">同型号机器是否也有同样字段值？若有，走统一处置（改镜像/报厂商）；若只有这一台，走换件/重装驱动。</span></div>
+
+<div class="step"><span class="n">6</span><strong>留下升级路径（10 分钟）</strong> —— 需要更新的固件/驱动/BOM 信息列清楚，需要送修的写清判据。<br><span style="font-size:12.5px;color:#5a5a55">产出：一份可以直接交给下一环节的处理单。报告可以直接作为附件。</span></div>
+
+<div class="ok" style="margin-bottom:0"><strong>一条经验：</strong>把报告和用户描述一起留档。下次同类问题出现时，<strong>对比两次报告</strong>能立刻看出哪个字段变了 —— 这比重新排查快得多。JSON 文件就是为这个场景准备的。</div>
+</div>
+
+<footer>
+疑难排查手册 ｜ 配合 DiagKit v2.0 使用<br>
+过热 · 蓝屏 · 睡眠唤醒 —— 三类问题的取证思路、判定规则与处置顺序<br>
+所有命令均为只读查询，修改类命令已单独标注；执行修改前建议创建系统还原点
+</footer>
+
+</div>
+</body>
+</html>
